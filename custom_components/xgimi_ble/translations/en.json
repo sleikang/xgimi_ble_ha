@@ -1,0 +1,180 @@
+{
+  "title": "XGIMI BLE",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add XGIMI device",
+        "menu_options": {
+          "account": "Sign in with XGIMI account (SMS code)",
+          "scan": "Pick from Bluetooth advertisements",
+          "manual": "Enter Bluetooth MAC manually"
+        }
+      },
+      "scan": {
+        "title": "Select device",
+        "description": "XGIMI devices currently advertising in range.",
+        "data": {
+          "address": "Device"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "XGIMI device discovered",
+        "description": "Add {name} ({address})?"
+      },
+      "account": {
+        "title": "XGIMI account sign-in",
+        "description": "Enter the phone number of your XGIMI account; an SMS code will be sent.\n\nLast error: {detail}",
+        "data": {
+          "phone": "Phone number"
+        }
+      },
+      "account_code": {
+        "title": "Enter SMS code",
+        "description": "A code was sent to {phone}.\n\nLast error: {detail}",
+        "data": {
+          "code": "SMS code"
+        }
+      },
+      "account_pick": {
+        "title": "Select device from account",
+        "description": "Pick a projector to prefill name / SN. The Bluetooth MAC is entered in the next step (the cloud device list has no BLE address).",
+        "data": {
+          "device": "Device"
+        }
+      },
+      "manual": {
+        "title": "Device address",
+        "description": "Account info saved; the LAN IP is pre-filled when available.\nLAN channel (recommended): same subnet -> intranet IP + port 13145 (TCP keys).\nBLE channel: projector BLE MAC exposing the A000 service; power-on only works over BLE advertising.\n\nCandidates:\n{found}\n\nLast error: {detail}",
+        "data": {
+          "address": "Bluetooth MAC",
+          "name": "Name",
+          "model": "Model (optional)",
+          "lan_ip": "LAN IP (optional)",
+          "lan_port": "LAN port (default 13145)",
+          "lan_auth": "Pairing code (optional, the 4-digit code on screen)"
+        }
+      }
+    },
+    "error": {
+      "sms_failed": "Failed to send SMS code (see note above)",
+      "auth_failed": "Sign-in failed (see note above)",
+      "invalid_mac": "Invalid MAC address",
+      "cannot_connect": "Cannot connect to the device",
+      "unknown_error": "Unexpected error talking to XGIMI; see the detail line and logs.",
+      "invalid_device": "Invalid device selection, please pick again."
+    },
+    "abort": {
+      "already_configured": "Device already added",
+      "no_devices": "No XGIMI device found"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Device options",
+        "data": {
+          "name": "Name",
+          "model": "Model",
+          "lan_ip": "LAN IP (empty = BLE only)",
+          "lan_port": "LAN port",
+          "lan_auth": "Pairing code",
+          "wake_service": "Wake service (e.g. esphome.esp32_c3_ble_zw_xgimi_wake; empty = local broadcast)",
+          "wake_service_data": "Wake service data (JSON, optional)",
+          "ble_key_service": "BLE gateway key service (e.g. esphome.esp32_c3_ble_zw_xgimi_gatt_key; empty = local BLE)",
+          "ble_gateway_sn": "Gateway adv target SN (empty = device SN)"
+        },
+        "description": "Wake service: HA service name, e.g. esphome.esp32_c3_ble_zw_xgimi_wake. Power-on calls it first (ESP32 BLE gateway broadcast); empty = local BLE broadcast. Falls back to local broadcast on failure.\nWake service data: JSON, defaults to {\"duration\": 20000, \"connectable\": false, \"interval\": 100} plus the device MAC; use {} to send no arguments.\nBLE gateway key service: ESP32 GATT gateway key service. When set, keys/power-off in BLE protocol mode are sent through it (the projector connects to the ESP32 and the ESP32 notifies the key). Empty = use the local Bluetooth adapter directly (usually unsupported by XGIMI projectors).\nGateway adv target SN: projector SN (12 chars) that the ESP32 advertising must match. Usually leave empty to use this device's serial number; when set it is synced to the ESP32 on startup and on every key press, so switching projectors needs no reflash."
+      }
+    }
+  },
+  "services": {
+    "send_key": {
+      "name": "Send key",
+      "description": "Send a remote key; uses LAN TCP when available, otherwise falls back to BLE GATT.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity",
+          "description": "Target remote entity"
+        },
+        "address": {
+          "name": "Bluetooth address",
+          "description": "Target MAC (alternative to entity)"
+        },
+        "key": {
+          "name": "Key",
+          "description": "left/right/up/down/ok/home/back/volume_up/volume_down/menu/menu_long/power or raw:<int>"
+        }
+      }
+    },
+    "wake": {
+      "name": "Bluetooth wake",
+      "description": "Broadcast the BLE wake packet (no IP while powered off).",
+      "fields": {
+        "entity_id": {
+          "name": "Entity"
+        },
+        "address": {
+          "name": "Bluetooth address"
+        }
+      }
+    },
+    "connect": {
+      "name": "Connect",
+      "description": "Connect (LAN TCP first, then BLE GATT).",
+      "fields": {
+        "entity_id": {
+          "name": "Entity"
+        },
+        "address": {
+          "name": "Bluetooth address"
+        }
+      }
+    },
+    "disconnect": {
+      "name": "Disconnect",
+      "description": "Disconnect both LAN and BLE.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity"
+        },
+        "address": {
+          "name": "Bluetooth address"
+        }
+      }
+    },
+    "send_command": {
+      "name": "Send command",
+      "description": "LAN VcontrolCmd: volume/brightness/image/sound/projection/3D/mute/music/optical/dormant/reboot/keystone/screenshot/cache/text/voice/zoom.",
+      "fields": {
+        "entity_id": {
+          "name": "Target entity"
+        },
+        "address": {
+          "name": "Address"
+        },
+        "command": {
+          "name": "Command"
+        },
+        "value": {
+          "name": "Value"
+        },
+        "payload": {
+          "name": "Raw payload"
+        }
+      }
+    },
+    "get_state": {
+      "name": "Get state",
+      "description": "Send 50023 and record the reply",
+      "fields": {
+        "entity_id": {
+          "name": "Target entity"
+        },
+        "address": {
+          "name": "Address"
+        }
+      }
+    }
+  }
+}

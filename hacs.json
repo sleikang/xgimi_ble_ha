@@ -1,0 +1,7 @@
+{
+  "name": "XGIMI BLE (极米投影仪蓝牙)",
+  "render_readme": true,
+  "homeassistant": "2024.11.0",
+  "zip_release": false,
+  "hide_default_branch": false
+}

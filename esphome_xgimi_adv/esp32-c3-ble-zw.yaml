@@ -1,0 +1,235 @@
+esphome:
+  name: esp32-c3-ble-zw
+  friendly_name: 蓝牙网关
+  on_boot:
+    # 组件都起来之后，用 substitutions 里的 tv_sn 铺一次广播厂商数据（HA 连上后会再同步一次真实值）
+    priority: -100
+    then:
+      - lambda: |-
+          std::string sn = "${tv_sn}";
+          if (sn.length() != 12) {
+            ESP_LOGW("xgimi_gatt", "tv_sn 不是 12 位，跳过初始广播设置");
+            return;
+          }
+          std::vector<uint8_t> d = {0x3B, 0x01};
+          for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
+          id(ble_stack).advertising_set_manufacturer_data(d);
+          ESP_LOGI("xgimi_gatt", "广播目标 SN = %s（HA 可通过 xgimi_gatt_target 覆盖）", sn.c_str());
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+# 通用 BLE 广播组件：内容全部在运行时由 HA 服务传入，改设备/改报文都不用重新编译
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [ble_advertiser]
+
+ble_advertiser:
+  id: ble_adv
+
+substitutions:
+  # 12 位十六进制，代表"手机 id"。App 侧 getPhoneId() 就是这么生成的，随便给一个固定值即可，
+  # 只是让投影仪认得出这台"手机"。它是编译进 GATT 特征 UUID 的，运行期改不了，
+  # 但也不需要改：投影仪是通过广播才知道这台"手机"的 id 的。
+  phone_id: "0123456789ab"
+
+  # 投影仪 SN（12 位 ASCII）。这个只是广播里的初始值，
+  # 真正生效的值由 HA 集成在启动/按键时通过 xgimi_gatt_target 下发，不用改这里。
+  tv_sn: "RHA6M2BAAYGY"
+
+wifi:
+  ssid: "xiaomi-wifi"
+  password: "Lei930914"
+  output_power: 8.5dBm
+
+logger:
+  level: INFO
+
+api:
+  services:
+    # ① 任意原始广播数据（16 进制字符串，支持空格/逗号/冒号/0x 前缀）
+    #    duration = 0 表示一直广播直到调用 ble_adv_stop
+    - service: ble_adv_raw
+      variables:
+        payload: string
+        scan_response: string
+        duration: int
+        connectable: bool
+        interval: int
+      then:
+        - lambda: |-
+            id(ble_adv)->advertise_raw(payload, scan_response, duration, connectable, interval);
+        - delay: !lambda "return duration > 0 ? duration + 1000 : 0;"
+        - lambda: id(ble_stack).advertising_refresh();   // 广播结束后把网关广播还回来
+
+    # ② 只给「厂商自定义数据」，自动补 Flags 与可选 16 位服务 UUID
+    - service: ble_adv_manufacturer
+      variables:
+        company_id: int
+        data: string
+        service_uuid: int
+        duration: int
+        connectable: bool
+        interval: int
+      then:
+        - lambda: |-
+            id(ble_adv)->advertise_manufacturer(company_id, data, service_uuid,
+                                                duration, connectable, interval);
+        - delay: !lambda "return duration > 0 ? duration + 1000 : 0;"
+        - lambda: id(ble_stack).advertising_refresh();
+
+    # ③ 极米投影仪蓝牙开机（指定设备：传任意投影仪的蓝牙 MAC）
+    #    广播结束后会自动把 GATT 网关的广播还回来
+    - service: xgimi_wake
+      variables:
+        mac: string
+        duration: int
+        connectable: bool
+        interval: int
+      then:
+        - lambda: |-
+            id(ble_adv)->advertise_xgimi(mac, duration, connectable, interval);
+        - delay: !lambda "return duration > 0 ? duration + 1000 : 0;"
+        - lambda: id(ble_stack).advertising_refresh();
+
+    # ④ 停止广播
+    - service: ble_adv_stop
+      then:
+        - lambda: |-
+            id(ble_adv)->stop_adv();
+            id(ble_stack).advertising_refresh();     // 广播停掉后把网关广播恢复
+
+    # ⑤ 蓝牙网关下发一个按键（4 字节小端整数，键值见集成里的 KEY_CODES）
+    #    sn 可选：带上就把广播里的投影仪 SN 同步成它（集成每次按键都会带，等于自愈）
+    - service: xgimi_gatt_key
+      variables:
+        code: int
+        sn: string
+      then:
+        - lambda: |-
+            if (sn.length() == 12) {
+              std::vector<uint8_t> d = {0x3B, 0x01};
+              for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
+              id(ble_stack).advertising_set_manufacturer_data(d);
+            }
+            uint32_t v = static_cast<uint32_t>(code);
+            id(gatt_chr_read).set_value(reinterpret_cast<const uint8_t *>(&v), 4);
+            id(gatt_chr_read).notify();
+            ESP_LOGI("xgimi_gatt", "下发按键 %d（SN=%s）", code, sn.c_str());
+
+    # ⑤b 只同步广播目标（HA 启动时调一次，不按键）
+    - service: xgimi_gatt_target
+      variables:
+        sn: string
+      then:
+        - lambda: |-
+            if (sn.length() != 12) {
+              ESP_LOGW("xgimi_gatt", "SN 长度不是 12（收到 %u 位），忽略", (unsigned) sn.length());
+              return;
+            }
+            std::vector<uint8_t> d = {0x3B, 0x01};
+            for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
+            id(ble_stack).advertising_set_manufacturer_data(d);
+            ESP_LOGI("xgimi_gatt", "广播目标 SN 已更新为 %s", sn.c_str());
+
+    # ⑥ 重新握一次手（投影仪连上但没反应时手动补救）
+    - service: xgimi_gatt_handshake
+      then:
+        - lambda: |-
+            uint32_t v = 200;
+            id(gatt_chr_read).set_value(reinterpret_cast<const uint8_t *>(&v), 4);
+            id(gatt_chr_read).notify();
+            ESP_LOGI("xgimi_gatt", "已重发握手 200");
+
+    # ⑦ 强制恢复网关广播（网关长时间没被搜到时用）
+    - service: xgimi_gatt_adv_restore
+      then:
+        - lambda: |-
+            id(ble_stack).advertising_refresh();
+
+ota:
+  - platform: esphome
+
+esp32_ble:
+  id: ble_stack
+  max_connections: 5
+  advertising: false    # 保留：ble_advertiser 用原始 GAP 接口自管；esp32_ble_server 会自己拉广播
+  enable_on_boot: true
+
+esp32_ble_tracker:
+  id: ble_tracker
+  scan_parameters:
+    interval: 320ms
+    window: 30ms
+    active: true       # 投影仪扫描靠 active scan 拿 scan response（厂商数据在那里）
+
+bluetooth_proxy:
+  id: ble_proxy
+  active: true
+  connection_slots: 5
+
+# ---------------------------------------------------------------- 极米 GATT Server
+# 复刻 App 的 BleManager.initServices()：投影仪是 GATT Client，会主动连上来；
+# 手机侧只负责 A000 服务 + notify 4 字节键值。这里用 ESP32 冒充这台"手机"。
+esp32_ble_server:
+  id: xgimi_gatt
+  # 厂商数据 315(0x013B) + 投影仪 SN（ASCII，12 字节）。投影仪靠它确认"这是我的 SN"。
+  # 这里只放公司 ID 占位，真正的 SN 由 on_boot 和 HA 下发的 xgimi_gatt_target 补上（不用改 YAML）。
+  manufacturer_data: [0x3B, 0x01]
+  on_connect:
+    # 投影仪连上后发两次 200 握手（第一次可能在它订阅 notify 之前，发不出去）
+    - delay: 400ms
+    - lambda: |-
+        uint32_t v = 200;
+        id(gatt_chr_read).set_value(reinterpret_cast<const uint8_t *>(&v), 4);
+        id(gatt_chr_read).notify();
+        ESP_LOGI("xgimi_gatt", "收到连接，已发握手 200");
+    - delay: 800ms
+    - lambda: |-
+        uint32_t v = 200;
+        id(gatt_chr_read).set_value(reinterpret_cast<const uint8_t *>(&v), 4);
+        id(gatt_chr_read).notify();
+  on_disconnect:
+    - lambda: ESP_LOGI("xgimi_gatt", "投影仪已断开，等待重连");
+  services:
+    # 主服务 A000：A010(读+notify 键值) / A020(读+写+notify) / A030<phoneId>(读+写+notify)
+    - uuid: 0000A000-0000-1000-8000-00805F9B34FB
+      characteristics:
+        - id: gatt_chr_read
+          uuid: 0000A010-0000-1000-8000-00805F9B34FB
+          read: true
+          notify: true
+          value:
+            type: uint32_t
+            data: 0
+        - id: gatt_chr_write
+          uuid: 0000A020-0000-1000-8000-00805F9B34FB
+          read: true
+          notify: true
+          write: true
+          write_no_response: true
+          value:
+            type: uint32_t
+            data: 0
+          on_write:
+            - lambda: |-
+                ESP_LOGD("xgimi_gatt", "投影仪写入 A020: %u 字节", (unsigned) x.size());
+        - id: gatt_chr_phone
+          uuid: 0000A030-0000-1000-8000-${phone_id}
+          read: true
+          notify: true
+          write: true
+          write_no_response: true
+          value:
+            type: uint32_t
+            data: 0
+
+    # 极米 App 的"连接唤醒"广播：B003 + B005<phoneId>，投影仪扫的就是这两个
+    - uuid: 0000B003-0000-1000-8000-00805F9B34FB
+      advertise: true
+    - uuid: 0000B005-0000-1000-8000-${phone_id}
+      advertise: true

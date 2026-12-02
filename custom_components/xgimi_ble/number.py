@@ -1,0 +1,104 @@
+"""局域网参数实体：音量、亮度。"""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .ble_client import XGimiBleError
+from .entity import XGimiBaseEntity
+
+_LOGGER = logging.getLogger(__name__)
+
+NUMBERS: dict[str, tuple[str, str, float, float, float, str]] = {
+    # key: (名称, 图标, min, max, step, 单位)
+    "volume": ("音量", "mdi:volume-high", 0, 100, 1, "%"),
+    "brightness": ("亮度", "mdi:brightness-6", 1, 10, 1, ""),
+}
+
+# 每个滑杆在设备状态里的取值键（50022 的 detail / 50023 的 state）
+VALUE_KEYS: dict[str, tuple[str, ...]] = {
+    "volume": ("currentVolume", "volume"),
+    "brightness": ("brightness", "light", "currentBrightness"),
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    async_add_entities([XGimiNumber(entry, key) for key in NUMBERS])
+
+
+class XGimiNumber(XGimiBaseEntity, NumberEntity):
+
+    _protocol_hint = "仅局域网 TCP"
+    """局域网参数滑杆，走 50009 / 50017。"""
+
+    _attr_mode = NumberMode.SLIDER
+    _attr_assumed_state = True
+
+    def __init__(self, entry: ConfigEntry, key: str) -> None:
+        super().__init__(entry, f"number-{key}")
+        self.key = key
+        name, icon, minimum, maximum, step, unit = NUMBERS[key]
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_native_min_value = minimum
+        self._attr_native_max_value = maximum
+        self._attr_native_step = step
+        self._attr_native_unit_of_measurement = unit or None
+        self._value: float | None = None
+
+    @property
+    def available(self) -> bool:
+        return self.client.lan_command_allowed
+
+    @property
+    def native_max_value(self) -> float:
+        """音量上限以设备上报的 maxVolume 为准（多数机型是 100）。"""
+        if self.key == "volume":
+            reported = self.client.state_value("maxVolume")
+            try:
+                if reported is not None and float(reported) > 0:
+                    return float(reported)
+            except (TypeError, ValueError):
+                pass
+        return self._attr_native_max_value
+
+    @property
+    def native_value(self) -> float | None:
+        state_value = self.client.state_value(*VALUE_KEYS[self.key])
+        if state_value is not None:
+            try:
+                value = float(state_value)
+            except (TypeError, ValueError):
+                value = None
+            else:
+                # 设备上报比本地记忆更可信，顺手刷新一次
+                if value != self._value:
+                    self._value = value
+                return value
+        return self._value
+
+    async def async_set_native_value(self, value: float) -> None:
+        try:
+            await self.client.async_send_command(self.key, int(value))
+        except XGimiBleError as err:
+            raise HomeAssistantError(str(err)) from err
+        self._value = value
+        self.async_write_ha_state()
+        # 改完立即回读，保持滑杆与设备一致
+        await self.coordinator.async_refresh_state()
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        attrs = dict(super().extra_state_attributes)
+        attrs["设备上报"] = self.client.state_value(*VALUE_KEYS[self.key])
+        return attrs

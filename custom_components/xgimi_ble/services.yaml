@@ -1,0 +1,147 @@
+send_key:
+  name: 发送按键
+  description: 向极米投影仪发送蓝牙遥控按键。
+  fields:
+    entity_id:
+      name: 目标实体
+      description: remote / button 等实体 ID
+      example: remote.xgimi_zhu_shou
+      selector:
+        entity:
+          domain: remote
+    address:
+      name: 蓝牙地址
+      description: 设备 MAC，与 entity_id 二选一
+      example: "AA:BB:CC:DD:EE:FF"
+      selector:
+        text:
+    key:
+      name: 按键
+      description: left/right/up/down/ok/home/back/volume_up/volume_down/menu/menu_long/power 或 raw:<整数>
+      required: true
+      example: home
+      selector:
+        select:
+          options:
+            - left
+            - right
+            - up
+            - down
+            - ok
+            - home
+            - back
+            - volume_up
+            - volume_down
+            - menu
+            - menu_long
+            - power
+send_command:
+  name: 发送指令
+  description: 局域网的 VcontrolCmd（音量、亮度、图像模式、重启、截图等）。
+  fields:
+    entity_id:
+      name: 目标实体
+      selector:
+        entity:
+          domain: remote
+    address:
+      name: 蓝牙地址
+      selector:
+        text:
+    command:
+      name: 指令名
+      description: volume/brightness/image_mode/sound_mode/projection_mode/3d_mode/brightness_mode/mute/music_mode/exit_music_mode/close_optical/dormant/reboot/keystone/auto_keystone/screenshot/clean_cache/app_list/text/voice/smooth_focus/power_off_delay/power_option/open_app/zoom/zoom_ui/device_state
+      required: true
+      example: volume
+      selector:
+        select:
+          options:
+            - volume
+            - brightness
+            - brightness_mode
+            - image_mode
+            - sound_mode
+            - projection_mode
+            - 3d_mode
+            - mute
+            - music_mode
+            - exit_music_mode
+            - close_optical
+            - dormant
+            - reboot
+            - keystone
+            - auto_keystone
+            - screenshot
+            - clean_cache
+            - app_list
+            - text
+            - voice
+            - smooth_focus
+            - power_off_delay
+            - power_option
+            - open_app
+            - zoom
+            - zoom_ui
+            - device_state
+    value:
+      name: 参数值
+      description: 数值或字符串；text/voice 传文字，open_app 传包名
+      selector:
+        text:
+    payload:
+      name: 原始报文
+      description: 直接下发完整 JSON（高级用法，会忽略 command）
+      selector:
+        object:
+get_state:
+  name: 查询状态
+  description: 发送 50023 并把回包写入 sensor.xgimi_ble_device_state 的属性。
+  fields:
+    entity_id:
+      name: 目标实体
+      selector:
+        entity:
+          domain: remote
+    address:
+      name: 蓝牙地址
+      selector:
+        text:
+wake:
+  name: 蓝牙开机
+  description: 广播开机报文（需要支持 BLE 广播的主机）。
+  fields:
+    entity_id:
+      name: 目标实体
+      selector:
+        entity:
+          domain: remote
+    address:
+      name: 蓝牙地址
+      selector:
+        text:
+connect:
+  name: 连接
+  description: 建立 GATT 连接。
+  fields:
+    entity_id:
+      name: 目标实体
+      selector:
+        entity:
+          domain: remote
+    address:
+      name: 蓝牙地址
+      selector:
+        text:
+disconnect:
+  name: 断开
+  description: 断开 GATT 连接。
+  fields:
+    entity_id:
+      name: 目标实体
+      selector:
+        entity:
+          domain: remote
+    address:
+      name: 蓝牙地址
+      selector:
+        text:

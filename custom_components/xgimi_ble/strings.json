@@ -1,0 +1,180 @@
+{
+  "title": "XGIMI BLE",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "添加极米设备",
+        "menu_options": {
+          "account": "极米账号登录（短信验证码）",
+          "scan": "从蓝牙广播中选择",
+          "manual": "手动输入蓝牙 MAC"
+        }
+      },
+      "scan": {
+        "title": "选择设备",
+        "description": "以下为当前扫描到的极米设备（需处于广播范围内）。",
+        "data": {
+          "address": "设备"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "发现极米设备",
+        "description": "是否添加 {name}（{address}）？"
+      },
+      "account": {
+        "title": "极米账号登录",
+        "description": "填写注册极米账号的手机号，我们会发送短信验证码。\n\n上次错误：{detail}",
+        "data": {
+          "phone": "手机号"
+        }
+      },
+      "account_code": {
+        "title": "输入验证码",
+        "description": "已向 {phone} 发送验证码。\n\n上次错误：{detail}",
+        "data": {
+          "code": "短信验证码"
+        }
+      },
+      "account_pick": {
+        "title": "选择账号下的设备",
+        "description": "选择一台投影仪以预填名称 / SN；蓝牙 MAC 在下一步填写（云端设备列表不含蓝牙地址）。",
+        "data": {
+          "device": "设备"
+        }
+      },
+      "manual": {
+        "title": "填写设备地址",
+        "description": "云端的账号 / 设备信息已保存，局域网 IP 若已拿到会自动预填。\n\n局域网通道（推荐）：投影仪与 Home Assistant 在同一网段时，填内网 IP + 端口 13145，按键走 TCP，比蓝牙稳定。\n蓝牙通道：填投影仪蓝牙 MAC（A000 服务）；开机只能靠蓝牙广播。\n\n扫描到的候选：\n{found}\n\n上次错误：{detail}",
+        "data": {
+          "address": "蓝牙 MAC",
+          "name": "名称",
+          "model": "型号（可选）",
+          "lan_ip": "局域网 IP（可选）",
+          "lan_port": "局域网端口（默认 13145）",
+          "lan_auth": "配对授权码（可选，投影仪弹出的 4 位码）"
+        }
+      }
+    },
+    "error": {
+      "sms_failed": "验证码发送失败（原因见上方说明）",
+      "auth_failed": "登录失败（原因见上方说明）",
+      "invalid_mac": "MAC 地址格式不正确",
+      "cannot_connect": "无法连接设备",
+      "unknown_error": "调用极米接口时出现未预期错误，具体原因见「上次错误」与日志。",
+      "invalid_device": "设备选择无效，请重新选择。"
+    },
+    "abort": {
+      "already_configured": "该设备已添加",
+      "no_devices": "未发现极米设备"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "设备选项",
+        "data": {
+          "name": "名称",
+          "model": "型号",
+          "lan_ip": "局域网 IP（留空=只用蓝牙）",
+          "lan_port": "局域网端口",
+          "lan_auth": "配对授权码",
+          "wake_service": "开机服务（如 esphome.esp32_c3_ble_zw_xgimi_wake，留空=本机广播）",
+          "wake_service_data": "开机服务参数（JSON，可留空）",
+          "ble_key_service": "蓝牙网关按键服务（如 esphome.esp32_c3_ble_zw_xgimi_gatt_key，留空=本机 BLE）",
+          "ble_gateway_sn": "网关广播目标 SN（留空=自动用设备 SN）"
+        },
+        "description": "开机服务：填 HA 服务名（如 esphome.esp32_c3_ble_zw_xgimi_wake），电源开关开机时优先调用它走 ESP32 广播；留空则用本机 BLE 广播（btmgmt）。调用失败会自动回落本机广播。\n开机服务参数：JSON，默认 {\"duration\": 20000, \"connectable\": false, \"interval\": 100}，并自动带上本机蓝牙 MAC；填 {} 表示不传任何参数。\n蓝牙网关按键服务：填 ESP32 GATT 网关的按键服务名，填了之后「控制协议」切到蓝牙时按键/关机会通过它下发；留空则用本机蓝牙适配器直连（极米投影仪通常不支持）。\n网关广播目标 SN：ESP32 广播里要匹配的投影仪 SN（12 位，通常留空即自动用本设备的序列号）；填了会在启动和每次按键时同步给 ESP32，换投影仪不用重刷固件。"
+      }
+    }
+  },
+  "services": {
+    "send_key": {
+      "name": "发送按键",
+      "description": "向极米投影仪发送遥控按键：局域网可用时走 TCP，否则自动回落蓝牙 GATT。",
+      "fields": {
+        "entity_id": {
+          "name": "实体",
+          "description": "目标遥控器实体"
+        },
+        "address": {
+          "name": "蓝牙地址",
+          "description": "目标设备 MAC（与实体二选一）"
+        },
+        "key": {
+          "name": "按键",
+          "description": "left/right/up/down/ok/home/back/volume_up/volume_down/menu/menu_long/power 或 raw:<整数>"
+        }
+      }
+    },
+    "wake": {
+      "name": "蓝牙开机",
+      "description": "向投影仪广播开机报文（关机后无 IP，只能走 BLE 广播）。",
+      "fields": {
+        "entity_id": {
+          "name": "实体"
+        },
+        "address": {
+          "name": "蓝牙地址"
+        }
+      }
+    },
+    "connect": {
+      "name": "连接",
+      "description": "建立连接（优先局域网 TCP，失败则蓝牙 GATT）。",
+      "fields": {
+        "entity_id": {
+          "name": "实体"
+        },
+        "address": {
+          "name": "蓝牙地址"
+        }
+      }
+    },
+    "disconnect": {
+      "name": "断开",
+      "description": "断开局域网与蓝牙连接。",
+      "fields": {
+        "entity_id": {
+          "name": "实体"
+        },
+        "address": {
+          "name": "蓝牙地址"
+        }
+      }
+    },
+    "send_command": {
+      "name": "发送指令",
+      "description": "局域网的 VcontrolCmd：音量、亮度、图像模式、声音模式、投影方式、3D、静音、音乐模式、关屏、休眠、重启、梯形校正、截图、清缓存、文字输入、语音指令、变焦。",
+      "fields": {
+        "entity_id": {
+          "name": "目标实体"
+        },
+        "address": {
+          "name": "蓝牙地址"
+        },
+        "command": {
+          "name": "指令名"
+        },
+        "value": {
+          "name": "参数值"
+        },
+        "payload": {
+          "name": "原始报文"
+        }
+      }
+    },
+    "get_state": {
+      "name": "查询状态",
+      "description": "发送 50023 并记录回包",
+      "fields": {
+        "entity_id": {
+          "name": "目标实体"
+        },
+        "address": {
+          "name": "蓝牙地址"
+        }
+      }
+    }
+  }
+}
