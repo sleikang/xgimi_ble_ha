@@ -5,11 +5,8 @@
 #   2. 编辑仪表盘 → 添加卡片 → 手动 → 粘贴下面内容
 #   3. 把 <device> 换成你设备的实体前缀（开发者工具 → 状态 里搜设备名即可）
 #
-# 说明：
-#   - 按键类用 xgimi_ble.send_key / xgimi_ble.send_command，不需要 entity_id，
-#     所以按钮、方向键、动作键都不依赖实体命名；
-#   - 只有「电源」「静音」「音乐模式」这类开关和「音量」「亮度」「模式」滑杆/下拉
-#     需要真实 entity_id。
+# 按键统一走 remote.send_command，绑定集成的「遥控器」实体，
+# 也可以直接选卡片内置的 Android TV 预设，把目标实体换成这个遥控器。
 
 type: custom:grid-remote-card
 columns: 3
@@ -40,41 +37,51 @@ items:
         icon: mdi:arrow-up
         tap_action:
           action: perform-action
-          perform_action: xgimi_ble.send_key
+          perform_action: remote.send_command
+          target:
+            entity_id: remote.<device>_yao_kong_qi
           data:
-            key: up
+            command: DPAD_UP
         hold_repeat: true
       down:
         icon: mdi:arrow-down
         tap_action:
           action: perform-action
-          perform_action: xgimi_ble.send_key
+          perform_action: remote.send_command
+          target:
+            entity_id: remote.<device>_yao_kong_qi
           data:
-            key: down
+            command: DPAD_DOWN
         hold_repeat: true
       left:
         icon: mdi:arrow-left
         tap_action:
           action: perform-action
-          perform_action: xgimi_ble.send_key
+          perform_action: remote.send_command
+          target:
+            entity_id: remote.<device>_yao_kong_qi
           data:
-            key: left
+            command: DPAD_LEFT
         hold_repeat: true
       right:
         icon: mdi:arrow-right
         tap_action:
           action: perform-action
-          perform_action: xgimi_ble.send_key
+          perform_action: remote.send_command
+          target:
+            entity_id: remote.<device>_yao_kong_qi
           data:
-            key: right
+            command: DPAD_RIGHT
         hold_repeat: true
       ok:
         text: 确定
         tap_action:
           action: perform-action
-          perform_action: xgimi_ble.send_key
+          perform_action: remote.send_command
+          target:
+            entity_id: remote.<device>_yao_kong_qi
           data:
-            key: ok
+            command: DPAD_CENTER
 
   # ── 常用按键 ──────────────────────────────────────────
   - type: button
@@ -83,8 +90,10 @@ items:
     icon: mdi:home
     tap_action:
       action: perform-action
-      perform_action: xgimi_ble.send_key
-      data: { key: home }
+      perform_action: remote.send_command
+      target:
+        entity_id: remote.<device>_yao_kong_qi
+      data: { command: HOME }
 
   - type: button
     row: 4
@@ -92,8 +101,10 @@ items:
     icon: mdi:arrow-left
     tap_action:
       action: perform-action
-      perform_action: xgimi_ble.send_key
-      data: { key: back }
+      perform_action: remote.send_command
+      target:
+        entity_id: remote.<device>_yao_kong_qi
+      data: { command: BACK }
 
   - type: button
     row: 4
@@ -101,8 +112,10 @@ items:
     icon: mdi:cog
     tap_action:
       action: perform-action
-      perform_action: xgimi_ble.send_key
-      data: { key: menu_long }
+      perform_action: remote.send_command
+      target:
+        entity_id: remote.<device>_yao_kong_qi
+      data: { command: MENU }
 
   # ── 开关与动作 ────────────────────────────────────────
   - type: entity

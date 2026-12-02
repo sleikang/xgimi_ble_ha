@@ -21,6 +21,7 @@
 | 局域网通道 | TCP `13145` 长连接（`FF FF E0 4A` 帧 + JSON），30 秒心跳；老机型自动回落 UDP `16735` 明文按键 |
 | 蓝牙通道 | GATT 客户端；仅适用于自身暴露 `A000` 服务的机型，极米投影仪一般需要用下面的 ESP32 网关 |
 | 遥控按键 | 左 / 右 / 上 / 下 / 确定 / 主页 / 返回 / 菜单 / 设置 / 音量± / 电源 |
+| 遥控器实体 | 标准 `remote` 实体「遥控器」：`turn_on` 走蓝牙开机广播，`turn_off` 发电源键，`send_command` 接受按键名与电视类命令别名（`DPAD_UP`、`KEY_HOME`、`DirectionUp` 等），方便第三方遥控卡片直接绑定 |
 | 电源开关 | 开机走蓝牙广播（本机或 ESP32），关机跟随控制协议 |
 | 音量 / 亮度 | 音量滑杆上限跟随设备上报；亮度为本地记忆值（设备不回传） |
 | 模式下拉 | 图像模式、声音模式、投影方式、3D、亮度模式，设备上报的取值会自动加入选项 |
@@ -95,24 +96,35 @@
 
 ### 配合 grid-remote-card 仪表盘卡片
 
-[`grid-remote-card`](https://github.com/thecodingdad/grid-remote-card) 是按 item 拼装的通用遥控卡片，任何 HA action 都能挂上去，所以本集成的实体可以直接用：
+[`grid-remote-card`](https://github.com/thecodingdad/grid-remote-card) 是按 item 拼装的通用遥控卡片，预设里的按键统一走 `remote.send_command`，所以本集成的「遥控器」实体可以直接挂上去。
+
+**最省事的用法**：卡片选「Android TV」或任意 `remote` 类预设 → 把目标实体改成本集成的 `remote.<设备>_yao_kong_qi`，方向键、确定、主页、返回、菜单、音量、静音、电源这些常见键都能直接用；数字键、频道键、彩色键投影仪本身没有对应能力，按下会记一条 warning 并忽略，不会让整张卡片报错。
+
+遥控器实体支持的命令名（大小写、下划线不敏感）：
+
+| 动作 | 可用命令 |
+| --- | --- |
+| 方向 | `UP` / `DOWN` / `LEFT` / `RIGHT`、`DPAD_UP`…、`DirectionUp`…、`KEY_UP`… |
+| 确定 | `OK` / `ENTER` / `SELECT` / `CONFIRM` / `DPAD_CENTER` |
+| 主页 / 返回 / 菜单 | `HOME` / `BACK` / `RETURN` / `MENU` / `ACTION_MENU` / `KEY_GUIDE` |
+| 音量 / 静音 | `VOLUME_UP` / `VOLUME_DOWN` / `KEY_VOLUP` / `KEY_VOLDOWN` / `MUTE` |
+| 电源 | `POWER` / `POWER_OFF` / `TOGGLE` |
+| 播放类（就近映射） | `PLAY` / `PAUSE` → 确定；`REWIND` / `PREVIOUS` → 左；`FF` / `NEXT` → 右 |
+
+也可以不依赖预设，自己按元素绑：
 
 | 卡片元素 | 绑定方式 |
 | --- | --- |
-| `dpad` / `button`（方向、确定、主页、返回、菜单、音量±） | `perform_action: xgimi_ble.send_key`，`data: {key: up/down/left/right/ok/home/back/menu/menu_long/volume_up/volume_down}`，不需要 `entity_id` |
+| `dpad` / `button` | `perform_action: remote.send_command`，`target: remote.<设备>_yao_kong_qi`，`data: {command: DPAD_UP}` |
 | `button`（梯形校正、重启、截图、休眠等） | `perform_action: xgimi_ble.send_command`，`data: {command: auto_keystone/reboot/screenshot/dormant/...}` |
-| `slider`（音量、亮度） | `entity_id: number.<设备>_yin_liang` / `..._liang_du`；`min` / `max` / `step` 由实体的属性自动带入，不用手写 |
-| `entity`（电源、静音、音乐模式） | `entity_id: switch.<设备>_...`，卡片会自动按开/关切换颜色 |
-| `source`（图像 / 声音 / 投影 / 3D 模式） | `source_entity: select.<设备>_...`，选项从实体自动读出 |
+| `slider`（音量、亮度） | `entity_id: number.<设备>_yin_liang` / `..._liang_du`；`min` / `max` / `step` 由实体属性自动带入 |
+| `entity`（电源、静音、音乐模式） | `entity_id: switch.<设备>_...`，自动按开/关换色 |
+| `source`（图像 / 声音 / 投影 / 3D 模式） | `source_entity: select.<设备>_...`，选项自动读出 |
 | `label` | 任意文字，可写 Jinja，例如显示当前音量 |
 
-注意事项：
+注意：`media` 类型需要 `media_player` 实体，本集成不提供。
 
-- 卡片自带的 LG / Sony / Android TV 预设用的是 `remote.send_command`，本集成没有 `remote` 域实体，**请选自定义（custom）预设**，按上表挂 `xgimi_ble.send_key` / `send_command`；
-- `media` 类型需要 `media_player` 实体，本集成不提供，无法使用；
-- 按键类之所以用服务而不是 `button.press`，是因为服务不需要 `entity_id`，换设备名、改设备名都不影响卡片。
-
-仓库里的 [`dashboard/grid-remote-card.yaml`](dashboard/grid-remote-card.yaml) 是一份可直接粘贴的完整卡片配置（3×9 布局、方向键、开关、双滑杆、模式弹窗），把 `<device>` 换成你自己的实体前缀即可。
+仓库里的 [`dashboard/grid-remote-card.yaml`](dashboard/grid-remote-card.yaml) 是一份可直接粘贴的完整卡片（3×9 布局、方向键、开关、双滑杆、模式弹窗），把 `<device>` 换成自己的实体前缀即可。
 
 ## 使用声明与规范
 

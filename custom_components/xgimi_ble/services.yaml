@@ -4,10 +4,18 @@ send_key:
   fields:
     entity_id:
       name: 目标实体
-      description: 任意本集成实体 ID（button / switch / sensor 均可）
-      example: button.xgimi_zhu_shou_home
+      description: 任意本集成实体 ID（button / switch / sensor / remote 均可）
+      example: remote.xgimi_zhu_shou_yao_kong_qi
       selector:
         entity:
+          domain:
+            - button
+            - switch
+            - number
+            - select
+            - sensor
+            - binary_sensor
+            - remote
     address:
       name: 蓝牙地址
       description: 设备 MAC，与 entity_id 二选一
@@ -139,3 +147,4 @@ disconnect:
       name: 蓝牙地址
       selector:
         text:
+
