@@ -14,7 +14,7 @@ esphome:
           }
           std::vector<uint8_t> d = {0x3B, 0x01};
           for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
-          id(ble_stack).advertising_set_manufacturer_data(d);
+          id(ble_adv)->set_gateway_manufacturer(d);
           ESP_LOGI("xgimi_gatt", "广播目标 SN = %s（HA 可通过 xgimi_gatt_target 覆盖）", sn.c_str());
 
 esp32:
@@ -31,6 +31,7 @@ external_components:
 
 ble_advertiser:
   id: ble_adv
+  phone_id: ${phone_id}   # 用于开机广播期间临时摘掉 B005<phoneId>（和 GATT 网关共用同一广播实例）
 
 substitutions:
   # 12 位十六进制，代表"手机 id"。App 侧 getPhoneId() 就是这么生成的，随便给一个固定值即可，
@@ -43,9 +44,22 @@ substitutions:
   tv_sn: ""
 
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
   output_power: 8.5dBm
+  # 多套 Wi-Fi 一起编进去：OTA 换机/换网时只要命中其中一个就能回连，
+  # 另外设备 NVS 里上一次连过的账号也会被自动追加，双保险。
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+    - ssid: !secret wifi_ssid_backup
+      password: !secret wifi_password_backup
+    - ssid: !secret wifi_ssid3
+      password: !secret wifi_password3
+    - ssid: !secret wifi_ssid4
+      password: !secret wifi_password4
+  # 万一都没连上，设备自己开这个热点，手机连上去就能重新配网（不动固件也能救回来）
+  ap:
+    ssid: "xgimi-ble-gw"
+    password: "12345678"
 
 logger:
   level: INFO
@@ -64,8 +78,7 @@ api:
       then:
         - lambda: |-
             id(ble_adv)->advertise_raw(payload, scan_response, duration, connectable, interval);
-        - delay: !lambda "return duration > 0 ? duration + 1000 : 0;"
-        - lambda: id(ble_stack).advertising_refresh();   // 广播结束后把网关广播还回来
+        # 时长由组件自己计时，结束自动还原网关广播
 
     # ② 只给「厂商自定义数据」，自动补 Flags 与可选 16 位服务 UUID
     - service: ble_adv_manufacturer
@@ -80,8 +93,6 @@ api:
         - lambda: |-
             id(ble_adv)->advertise_manufacturer(company_id, data, service_uuid,
                                                 duration, connectable, interval);
-        - delay: !lambda "return duration > 0 ? duration + 1000 : 0;"
-        - lambda: id(ble_stack).advertising_refresh();
 
     # ③ 极米投影仪蓝牙开机（指定设备：传任意投影仪的蓝牙 MAC）
     #    广播结束后会自动把 GATT 网关的广播还回来
@@ -94,15 +105,12 @@ api:
       then:
         - lambda: |-
             id(ble_adv)->advertise_xgimi(mac, duration, connectable, interval);
-        - delay: !lambda "return duration > 0 ? duration + 1000 : 0;"
-        - lambda: id(ble_stack).advertising_refresh();
 
     # ④ 停止广播
     - service: ble_adv_stop
       then:
         - lambda: |-
-            id(ble_adv)->stop_adv();
-            id(ble_stack).advertising_refresh();     // 广播停掉后把网关广播恢复
+            id(ble_adv)->stop_adv();   // 停掉后自动还原网关广播
 
     # ⑤ 蓝牙网关下发一个按键（4 字节小端整数，键值见集成里的 KEY_CODES）
     #    sn 可选：带上就把广播里的投影仪 SN 同步成它（集成每次按键都会带，等于自愈）
@@ -115,7 +123,7 @@ api:
             if (sn.length() == 12) {
               std::vector<uint8_t> d = {0x3B, 0x01};
               for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
-              id(ble_stack).advertising_set_manufacturer_data(d);
+              id(ble_adv)->set_gateway_manufacturer(d);
             }
             uint32_t v = static_cast<uint32_t>(code);
             id(gatt_chr_read).set_value(reinterpret_cast<const uint8_t *>(&v), 4);
@@ -134,7 +142,7 @@ api:
             }
             std::vector<uint8_t> d = {0x3B, 0x01};
             for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
-            id(ble_stack).advertising_set_manufacturer_data(d);
+            id(ble_adv)->set_gateway_manufacturer(d);
             ESP_LOGI("xgimi_gatt", "广播目标 SN 已更新为 %s", sn.c_str());
 
     # ⑥ 重新握一次手（投影仪连上但没反应时手动补救）

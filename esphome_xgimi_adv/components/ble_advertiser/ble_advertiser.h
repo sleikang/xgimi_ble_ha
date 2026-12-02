@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esphome/core/component.h"
+#include "esphome/components/esp32_ble/ble_uuid.h"
 
 #include <cstdint>
 #include <string>
@@ -9,49 +10,59 @@
 namespace esphome {
 namespace ble_advertiser {
 
-/// 通用 BLE 外设广播器（ESP32 作 advertising 端）。
-/// 内容全部在运行时由调用方给出，改目标设备 / 改报文都不用重新编译固件。
+/// 极米投影仪蓝牙开机 / 通用 BLE 广播。
+///
+/// 只通过 ESPHome 自己的 BLEAdvertising（esp32_ble 的广播层）改内容，不再直接调用
+/// esp_ble_gap_config_adv_data_raw / start_advertising —— Bluedroid 只有一个传统广播实例，
+/// 谁都能直接写就会互相当成对方在广播，最后两边都是坏的（esp32_ble_server 网关 + 开机广播）。
 class BLEAdvertiser : public Component {
  public:
+  /// GATT 服务 B005<phoneId> 的 UUID 尾巴（编译期写入，运行期只需拿来临时摘掉再挂回去）
+  void set_phone_id(const std::string &phone_id) { this->phone_id_ = phone_id; }
+
   void setup() override;
   void loop() override;
   void dump_config() override;
 
-  /// 任意原始广播数据（adv 与 scan response 都是完整 AD 结构字节）
+  /// 任意原始广播数据。只识别其中的 Manufacturer Data(0xFF) 与 16 位服务 UUID，
+  /// Flags / 128 位 UUID / scan response 由 ESPHome 统一生成（这是它能和 GATT 网关共存的前提）。
   void advertise_raw(const std::string &adv_hex, const std::string &rsp_hex, uint32_t duration_ms,
                      bool connectable, uint32_t interval_ms);
 
-  /// 厂商自定义数据：自动拼 Flags + 可选 16 位服务 UUID + Manufacturer Data
+  /// 厂商自定义数据：Manufacturer Data = company_id + data，可附带一个 16 位服务 UUID
   void advertise_manufacturer(uint32_t company_id, const std::string &data_hex, uint32_t service_uuid,
                               uint32_t duration_ms, bool connectable, uint32_t interval_ms);
 
-  /// 极米投影仪蓝牙开机：company 70 + 00|MAC倒序|FFFFFF|"2CRKTM" + 服务 UUID 0x1812
+  /// 极米投影仪蓝牙开机：company 70 + 00|MAC倒序|FFFFFF|"2CRKTM"，广播期间附带 0x1812
   void advertise_xgimi(const std::string &mac, uint32_t duration_ms, bool connectable, uint32_t interval_ms);
 
+  /// 网关广播（GATT Server）的厂商数据：0x013B + SN。广播空闲时立即生效，广播期间只记下来等结束还原
+  void set_gateway_manufacturer(const std::vector<uint8_t> &data);
+
   void stop_adv();
-  bool is_advertising() const { return this->advertising_; }
+  bool is_advertising() const { return this->active_; }
 
  protected:
-  /// duration_ms == 0 表示一直广播到手动停止
-  bool start_(const std::vector<uint8_t> &adv, const std::vector<uint8_t> &rsp, uint32_t duration_ms, bool connectable,
-              uint32_t interval_ms);
-  void reset_state_();
-  void step_();
+  void begin_(std::vector<uint8_t> manuf, bool xgimi_mode, const std::vector<uint16_t> &extra_uuids,
+              uint32_t duration_ms, const char *what);
+  void apply_();
+  void restore_();
 
-  std::vector<uint8_t> adv_{};
-  std::vector<uint8_t> rsp_{};
-  uint32_t duration_ms_{20000};
-  uint32_t interval_ms_{100};
-  bool connectable_{false};
+  esp32_ble::ESPBTUUID b005_uuid_() const;
+  static bool parse_hex_(const std::string &in, std::vector<uint8_t> &out);
+  static bool parse_mac_(const std::string &mac, uint8_t out[6]);
 
-  bool running_{false};
+  std::string phone_id_{};
+  /// GATT 网关广播的厂商数据（0x013B + SN），由 YAML / HA 下发
+  std::vector<uint8_t> gateway_manufacturer_{{0x3B, 0x01}};
+
+  std::vector<uint8_t> manuf_{};         // 当前广播的厂商数据（含 company id）
+  std::vector<uint16_t> extra_uuids_{};  // 广播期间额外挂上的 16 位 UUID
+  bool xgimi_mode_{false};               // 极米开机：临时摘掉 B003 / B005
+  bool active_{false};
   bool forever_{false};
-  bool advertising_{false};
-  bool adv_data_set_{false};
-  bool rsp_data_set_{false};
-  uint16_t tries_{0};
+  uint32_t duration_ms_{20000};
   uint32_t stop_at_{0};
-  uint32_t last_try_{0};
 };
 
 }  // namespace ble_advertiser
