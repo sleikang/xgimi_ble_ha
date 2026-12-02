@@ -1,0 +1,169 @@
+# Grid Remote Card 示例（xgimi_ble）
+#
+# 用法：
+#   1. HACS → 前端 → 搜索 "Grid Remote Card" 安装（或按项目 README 手动加资源）
+#   2. 编辑仪表盘 → 添加卡片 → 手动 → 粘贴下面内容
+#   3. 把 <device> 换成你设备的实体前缀（开发者工具 → 状态 里搜设备名即可）
+#
+# 说明：
+#   - 按键类用 xgimi_ble.send_key / xgimi_ble.send_command，不需要 entity_id，
+#     所以按钮、方向键、动作键都不依赖实体命名；
+#   - 只有「电源」「静音」「音乐模式」这类开关和「音量」「亮度」「模式」滑杆/下拉
+#     需要真实 entity_id。
+
+type: custom:grid-remote-card
+columns: 3
+rows: 9
+
+items:
+  # ── 顶部 ──────────────────────────────────────────────
+  - type: label
+    row: 0
+    col: 0
+    col_span: 2
+    text: 极米投影仪
+
+  - type: entity
+    row: 0
+    col: 2
+    entity_id: switch.<device>_dian_yuan
+    icon: mdi:power
+    active_background_color: "#c62828"
+
+  # ── 方向键 ────────────────────────────────────────────
+  - type: dpad
+    row: 1
+    col: 0
+    col_span: 3
+    buttons:
+      up:
+        icon: mdi:arrow-up
+        tap_action:
+          action: perform-action
+          perform_action: xgimi_ble.send_key
+          data:
+            key: up
+        hold_repeat: true
+      down:
+        icon: mdi:arrow-down
+        tap_action:
+          action: perform-action
+          perform_action: xgimi_ble.send_key
+          data:
+            key: down
+        hold_repeat: true
+      left:
+        icon: mdi:arrow-left
+        tap_action:
+          action: perform-action
+          perform_action: xgimi_ble.send_key
+          data:
+            key: left
+        hold_repeat: true
+      right:
+        icon: mdi:arrow-right
+        tap_action:
+          action: perform-action
+          perform_action: xgimi_ble.send_key
+          data:
+            key: right
+        hold_repeat: true
+      ok:
+        text: 确定
+        tap_action:
+          action: perform-action
+          perform_action: xgimi_ble.send_key
+          data:
+            key: ok
+
+  # ── 常用按键 ──────────────────────────────────────────
+  - type: button
+    row: 4
+    col: 0
+    icon: mdi:home
+    tap_action:
+      action: perform-action
+      perform_action: xgimi_ble.send_key
+      data: { key: home }
+
+  - type: button
+    row: 4
+    col: 1
+    icon: mdi:arrow-left
+    tap_action:
+      action: perform-action
+      perform_action: xgimi_ble.send_key
+      data: { key: back }
+
+  - type: button
+    row: 4
+    col: 2
+    icon: mdi:cog
+    tap_action:
+      action: perform-action
+      perform_action: xgimi_ble.send_key
+      data: { key: menu_long }
+
+  # ── 开关与动作 ────────────────────────────────────────
+  - type: entity
+    row: 5
+    col: 0
+    entity_id: switch.<device>_jing_yin
+    icon: mdi:volume-mute
+
+  - type: entity
+    row: 5
+    col: 1
+    entity_id: switch.<device>_yin_yue_mo_shi
+    icon: mdi:music
+
+  - type: button
+    row: 5
+    col: 2
+    icon: mdi:auto-fix
+    tap_action:
+      action: perform-action
+      perform_action: xgimi_ble.send_command
+      data: { command: auto_keystone }
+
+  # ── 滑杆 ──────────────────────────────────────────────
+  # 音量上限跟随设备上报，min/max/step 由 number 实体属性自动带入
+  - type: slider
+    row: 6
+    col: 0
+    col_span: 3
+    entity_id: number.<device>_yin_liang
+    icon: mdi:volume-high
+    slider_live: true
+
+  - type: slider
+    row: 7
+    col: 0
+    col_span: 3
+    entity_id: number.<device>_liang_du
+    icon: mdi:brightness-6
+    slider_live: true
+
+  # ── 模式（下拉实体的选项会被自动读出来）────────────────
+  - type: source
+    row: 8
+    col: 0
+    source_entity: select.<device>_tu_xiang_mo_shi
+    icon: mdi:image-filter-frames
+    text: 图像
+
+  - type: source
+    row: 8
+    col: 1
+    source_entity: select.<device>_sheng_yin_mo_shi
+    icon: mdi:surround-sound
+    text: 声音
+
+  - type: button
+    row: 8
+    col: 2
+    icon: mdi:apps
+    tap_action:
+      action: perform-action
+      perform_action: xgimi_ble.send_command
+      data: { command: app_list }

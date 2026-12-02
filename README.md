@@ -93,6 +93,27 @@
 - 开机广播与网关广播共用同一个广播实例，`xgimi_wake` 结束后会自动恢复网关广播；
 - 判断是否连上：ESP32 日志出现「收到连接，已发握手 200」即表示投影仪认了这台网关；连上但按键无反应时调一次 `xgimi_gatt_handshake`。
 
+### 配合 grid-remote-card 仪表盘卡片
+
+[`grid-remote-card`](https://github.com/thecodingdad/grid-remote-card) 是按 item 拼装的通用遥控卡片，任何 HA action 都能挂上去，所以本集成的实体可以直接用：
+
+| 卡片元素 | 绑定方式 |
+| --- | --- |
+| `dpad` / `button`（方向、确定、主页、返回、菜单、音量±） | `perform_action: xgimi_ble.send_key`，`data: {key: up/down/left/right/ok/home/back/menu/menu_long/volume_up/volume_down}`，不需要 `entity_id` |
+| `button`（梯形校正、重启、截图、休眠等） | `perform_action: xgimi_ble.send_command`，`data: {command: auto_keystone/reboot/screenshot/dormant/...}` |
+| `slider`（音量、亮度） | `entity_id: number.<设备>_yin_liang` / `..._liang_du`；`min` / `max` / `step` 由实体的属性自动带入，不用手写 |
+| `entity`（电源、静音、音乐模式） | `entity_id: switch.<设备>_...`，卡片会自动按开/关切换颜色 |
+| `source`（图像 / 声音 / 投影 / 3D 模式） | `source_entity: select.<设备>_...`，选项从实体自动读出 |
+| `label` | 任意文字，可写 Jinja，例如显示当前音量 |
+
+注意事项：
+
+- 卡片自带的 LG / Sony / Android TV 预设用的是 `remote.send_command`，本集成没有 `remote` 域实体，**请选自定义（custom）预设**，按上表挂 `xgimi_ble.send_key` / `send_command`；
+- `media` 类型需要 `media_player` 实体，本集成不提供，无法使用；
+- 按键类之所以用服务而不是 `button.press`，是因为服务不需要 `entity_id`，换设备名、改设备名都不影响卡片。
+
+仓库里的 [`dashboard/grid-remote-card.yaml`](dashboard/grid-remote-card.yaml) 是一份可直接粘贴的完整卡片配置（3×9 布局、方向键、开关、双滑杆、模式弹窗），把 `<device>` 换成你自己的实体前缀即可。
+
 ## 使用声明与规范
 
 1. **仅限个人学习与自用测试**。本集成是非官方项目，与极米（XGIMI）公司无关，未获任何授权或背书；请勿用于商业部署、批量控制或对外提供服务。
