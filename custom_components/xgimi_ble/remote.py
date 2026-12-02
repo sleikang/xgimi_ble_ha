@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import re
 
-from homeassistant.components.remote import RemoteEntity, RemoteEntityFeature
+from homeassistant.components.remote import RemoteEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -142,10 +142,8 @@ class XGimiRemote(XGimiBaseEntity, RemoteEntity):
 
     _attr_name = "遥控器"
     _attr_icon = "mdi:remote"
-    # send_command 是 remote 平台默认能力，只需声明开关机
-    _attr_supported_features = (
-        RemoteEntityFeature.TURN_ON | RemoteEntityFeature.TURN_OFF
-    )
+    # 注意：remote 平台没有 TURN_ON/TURN_OFF 特性位（开、关服务始终可用），
+    # 这里不声明 supported_features，只实现 async_turn_on / async_turn_off。
 
     def __init__(self, entry: ConfigEntry) -> None:
         super().__init__(entry, "remote")
