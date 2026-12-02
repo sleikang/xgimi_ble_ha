@@ -24,10 +24,10 @@ ESPHome 的 `esp32_ble_tracker` / `bluetooth_proxy` 只让 ESP32 当**中心（G
 HA 里的服务名是 `esphome.<节点名>_<服务名>`，节点名 `esp32-c3-ble-zw` → 下划线：
 
 ```yaml
-# 极米 RS Pro 2 开机（指定设备：MAC 走参数）
+# 极米投影仪开机（指定设备：MAC 走参数）
 service: esphome.esp32_c3_ble_zw_xgimi_wake
 data:
-  mac: "60:1D:9D:4A:A7:24"
+  mac: "AA:BB:CC:DD:EE:FF"   # 换成你自己的投影仪蓝牙地址
   duration: 20000
   connectable: false
   interval: 100
@@ -37,7 +37,7 @@ data:
 # 任意原始报文（不指定设备，纯广播内容）
 service: esphome.esp32_c3_ble_zw_ble_adv_raw
 data:
-  payload: "02 01 06 03 03 12 18 13 FF 46 00 00 24 A7 4A 9D 1D 60 FF FF FF 32 43 52 4B 54 4D"
+  payload: "02 01 06 03 03 12 18 13 FF 46 00 00 xx xx xx xx xx xx FF FF FF 32 43 52 4B 54 4D"   # xx = 你的 MAC 倒序 6 字节
   scan_response: ""
   duration: 20000
   connectable: false
@@ -83,7 +83,7 @@ APK `BleConfig.buildOpenData(mac)`：`addServiceUuid(0x1812)` + `addManufacturer
 02 01 06 | 03 03 12 18 | 13 FF 46 00 | 00 + MAC倒序 + FF FF FF + 2CRKTM
 ```
 
-MAC `60:1D:9D:4A:A7:24` → `02 01 06 03 03 12 18 13 FF 46 00 00 24 A7 4A 9D 1D 60 FF FF FF 32 43 52 4B 54 4D`（27 字节）。换别的极米型号只改 `mac` 参数。
+报文共 27 字节，`xx xx xx xx xx xx` 处填目标投影仪 MAC 的倒序字节。换设备只改调用时的 `mac` 参数，不用重编译。
 
 ## 极米 GATT 网关（新增，蓝牙遥控）
 
@@ -120,7 +120,7 @@ data:
 **都不用改**：
 
 - `phone_id`：12 位十六进制，只代表「这台手机」的身份，随便一个固定值即可。它被编译进 A030 特征与 B005 广播的 UUID，运行期改不了，但投影仪是从广播里学到它的，所以不存在「必须和谁对上」的问题。
-- 投影仪 SN：广播里的厂商数据由 HA 集成在启动时（`xgimi_gatt_target`）和每次按键时（`xgimi_gatt_key` 的 `sn` 参数）下发生效，YAML 里的 `substitutions.tv_sn` 只是首次广播的兜底默认值。换投影仪不需要重刷固件。
+- 投影仪 SN：广播里的厂商数据由 HA 集成在启动时（`xgimi_gatt_target`）和每次按键时（`xgimi_gatt_key` 的 `sn` 参数）下发生效，YAML 里的 `substitutions.tv_sn` 默认为空，只是首次广播的兜底值。换投影仪不需要重刷固件。
 
 ### 已验证 / 未验证
 

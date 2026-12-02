@@ -253,8 +253,8 @@ async def async_device_extra_info(
 ) -> dict[str, dict[str, Any]]:
     """按 SN 拉设备运行信息，**这是唯一能拿到蓝牙 MAC 的接口**。
 
-    返回体：{"RHA6M2BAAYGY": {"bluetoothMacAddress": "60:1D:9D:4A:A7:24",
-      "bluetoothName": "RS Pro 2", "intranetIp": "192.168.31.166", "isOnline": false,
+    返回体：{"<序列号>": {"bluetoothMacAddress": "<蓝牙地址>",
+      "bluetoothName": "<型号>", "intranetIp": "<内网 IP>", "isOnline": false,
       "features": "{\\"isTcp\\":true,\\"port\\":13145}" ...}}
     注意 body 是 `{"serialNos": [...]}`，数组参数参与签名时必须用紧凑 JSON，
     否则服务端返回 InvalidSign。

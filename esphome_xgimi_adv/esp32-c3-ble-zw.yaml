@@ -8,7 +8,8 @@ esphome:
       - lambda: |-
           std::string sn = "${tv_sn}";
           if (sn.length() != 12) {
-            ESP_LOGW("xgimi_gatt", "tv_sn 不是 12 位，跳过初始广播设置");
+            // 留空（默认）时等 HA 集成通过 xgimi_gatt_target 下发
+            ESP_LOGI("xgimi_gatt", "未内置 SN，等待 HA 下发广播目标");
             return;
           }
           std::vector<uint8_t> d = {0x3B, 0x01};
@@ -37,13 +38,13 @@ substitutions:
   # 但也不需要改：投影仪是通过广播才知道这台"手机"的 id 的。
   phone_id: "0123456789ab"
 
-  # 投影仪 SN（12 位 ASCII）。这个只是广播里的初始值，
+  # 投影仪 SN（12 位 ASCII，留空 = 等 HA 集成下发）。这个只是广播里的初始值，
   # 真正生效的值由 HA 集成在启动/按键时通过 xgimi_gatt_target 下发，不用改这里。
-  tv_sn: "RHA6M2BAAYGY"
+  tv_sn: ""
 
 wifi:
-  ssid: "xiaomi-wifi"
-  password: "Lei930914"
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
   output_power: 8.5dBm
 
 logger:
