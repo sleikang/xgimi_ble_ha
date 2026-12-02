@@ -15,7 +15,7 @@
 | **局域网通道**  | 同一网段内 TCP `13145` 长连接，帧头 `FF FF E0 4A` + JSON，按键 `action:50036`；30 秒心跳；老机型回落 UDP `16735` 明文按键                                               |
 | 蓝牙自动发现    | 通过广播（厂商 ID `316`、服务 `0000b002-…`、名称 `XGIMI*`）自动发现并添加                                                                                               |
 | 遥控按键        | 左/右/上/下/确定/主页/返回/菜单/设置/音量±/电源，共 12 个 `button`                                                                                                      |
-| `remote` 实体   | `remote.send_command` 支持按键名或 `raw:<整数>`，自动选择通道                                                                                                           |
+| 脚本发键       | `xgimi_ble.send_key`（按键名或 `raw:<整数>`），与按钮等价，不需要 `remote` 实体                                                                                          |
 | 蓝牙开机        | 复刻 App 的开机广播报文（18 字节厂商数据），见下方「限制」                                                                                                              |
 | 关机            | 局域网下发 `code:13`（直接关机）；蓝牙下发 `116`                                                                                                                        |
 | 状态实体        | 蓝牙在线、GATT 已连接、**局域网已连接**、信号强度 RSSI、最后按键、协议回传值                                                                                            |
@@ -24,6 +24,8 @@
 | **开关**        | 电源、静音 `50012`、音乐模式 `50004 / 50013`                                                                                                                            |
 | **动作按钮**    | 一键梯形校正 `50005`、自动校正 `50028`、关闭光机 `50015`、休眠 `50021`、重启 `50029`、截图、清缓存、应用列表、变焦界面                                                  |
 | 服务            | `send_key` / **`send_command`**（30+ 指令，含 `text`、`voice`、`open_app`、`power_off_delay`、`payload` 原始报文）/ **`get_state`** / `wake` / `connect` / `disconnect` |
+
+> v0.4.2 起**不再创建 `remote` 实体**（它和那一排按键完全重复，离线时还只能显示「不可用」）；脚本发键改用 `xgimi_ble.send_key` / `xgimi_ble.send_command`。升级后重启集成，旧 `remote.*` 实体会在注册表里被自动清掉。
 
 ## 安装（HACS）
 
@@ -69,7 +71,7 @@
 
 | 实体类型                                      | 支持的协议                          |
 | --------------------------------------------- | ----------------------------------- |
-| 12 个遥控按键、`remote`                       | 蓝牙 + TCP（跟随控制协议）          |
+| 12 个遥控按键                                 | 蓝牙 + TCP（跟随控制协议）          |
 | 电源开关                                      | 开机走广播/局域网，关机跟随控制协议 |
 | 音量、亮度、模式下拉、动作按钮、静音/音乐模式 | 仅 TCP，切到蓝牙时变灰              |
 
@@ -84,7 +86,7 @@
 
 行为：
 
-- **填了开机服务**：`电源` 开关的“打开”、`remote.turn_on`、以及 `xgimi_ble.wake` 服务都优先调用该服务 → 由 ESP32 网关发广播；
+- **填了开机服务**：`电源` 开关的“打开”、以及 `xgimi_ble.wake` 服务都优先调用该服务 → 由 ESP32 网关发广播；
 - **服务不存在 / 参数不符 / 调用报错**：自动记一条 warning，然后**回落本机 BLE 广播**，不会让开关卡死；
 - **留空**：完全保持旧行为（本机 `btmgmt` 广播）。
 
@@ -227,8 +229,7 @@ script:
     sequence:
       - service: xgimi_ble.send_key
         data:
-          entity_id: remote.xgimi_zhu_shou
-          key: home
+          key: home          # 不写 entity_id 就是全部极米设备
 
 # 遥控器按键作为触发器
 automation:
@@ -263,7 +264,7 @@ xgimi_ble/
     ├── coordinator.py         # 推送式状态协调器
     ├── config_flow.py         # 账号 / 发现 / 手动三种流程 + 选项
     ├── entity.py              # 设备信息与可用性
-    ├── remote.py switch.py button.py sensor.py binary_sensor.py
+    ├── switch.py button.py sensor.py binary_sensor.py
     ├── services.py            # send_key / wake / connect / disconnect
     ├── strings.json + translations/{en,zh-Hans}.json
     └── brand/                 # 图标取自 APK 的 ic_launcher

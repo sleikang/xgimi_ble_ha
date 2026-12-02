@@ -91,11 +91,11 @@
   "services": {
     "send_key": {
       "name": "Send key",
-      "description": "Send a remote key; uses LAN TCP when available, otherwise falls back to BLE GATT.",
+      "description": "Send a key; uses LAN TCP when available, otherwise falls back to BLE GATT.",
       "fields": {
         "entity_id": {
           "name": "Entity",
-          "description": "Target remote entity"
+          "description": "Target entity (any entity of this integration)"
         },
         "address": {
           "name": "Bluetooth address",

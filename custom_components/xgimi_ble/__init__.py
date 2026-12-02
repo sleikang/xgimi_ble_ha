@@ -43,7 +43,6 @@ from .services import async_register_services
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
-    Platform.REMOTE,
     Platform.BUTTON,
     Platform.SWITCH,
     Platform.NUMBER,
@@ -166,7 +165,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: XGimiConfigEntry) -
 
 
 # 历史版本遗留的重复实体唯一 ID 后缀（升级后会留下失效条目，先清掉）
-LEGACY_UNIQUE_SUFFIXES = ("-button-power", "-switch-power")
+LEGACY_UNIQUE_SUFFIXES = ("-button-power", "-switch-power", "-remote")
 
 
 @callback
