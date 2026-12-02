@@ -157,6 +157,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: XGimiConfigEntry) -> boo
 
     entry.async_on_unload(_unsub_all)
 
+    _LOGGER.info(
+        "xgimi_ble 启动：设备 %s，平台 %s",
+        address,
+        ", ".join(platform.value for platform in PLATFORMS),
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

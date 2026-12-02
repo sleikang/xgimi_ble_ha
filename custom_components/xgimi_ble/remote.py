@@ -27,6 +27,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    _LOGGER.info("创建遥控器实体（remote 平台已加载）")
     async_add_entities([XGimiRemote(entry)])
 
 

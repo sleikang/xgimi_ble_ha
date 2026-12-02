@@ -10,7 +10,7 @@
   "loggers": ["custom_components.xgimi_ble"],
   "quality_scale": "bronze",
   "requirements": ["bleak>=0.22.0", "bleak-retry-connector>=3.5.0"],
-  "version": "0.4.4",
+  "version": "0.4.5",
   "bluetooth": [
     {
       "manufacturer_id": 316
@@ -23,5 +23,6 @@
     }
   ]
 }
+
 
 
