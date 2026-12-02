@@ -6,6 +6,7 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID
 
 CONF_PHONE_ID = "phone_id"
+CONF_TV_SN = "tv_sn"
 
 ble_advertiser_ns = cg.esphome_ns.namespace("ble_advertiser")
 BLEAdvertiser = ble_advertiser_ns.class_("BLEAdvertiser", cg.Component)
@@ -13,8 +14,10 @@ BLEAdvertiser = ble_advertiser_ns.class_("BLEAdvertiser", cg.Component)
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(BLEAdvertiser),
-        # 12 位十六进制；用来临时摘掉 B005<phoneId> 服务，缺省则只摘 B003
+        # 12 位十六进制；和 tv_sn 一起拼成 24 位 BLE 设备名
         cv.Optional(CONF_PHONE_ID, default=""): cv.string,
+        # 12 位投影仪 SN；留空则等 HA 下发
+        cv.Optional(CONF_TV_SN, default=""): cv.string,
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -28,4 +31,6 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     if config[CONF_PHONE_ID]:
         cg.add(var.set_phone_id(config[CONF_PHONE_ID]))
+    if config[CONF_TV_SN]:
+        cg.add(var.set_tv_sn(config[CONF_TV_SN]))
     await cg.register_component(var, config)

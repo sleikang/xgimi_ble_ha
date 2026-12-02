@@ -19,6 +19,8 @@ class BLEAdvertiser : public Component {
  public:
   /// GATT 服务 B005<phoneId> 的 UUID 尾巴（编译期写入，运行期只需拿来临时摘掉再挂回去）
   void set_phone_id(const std::string &phone_id) { this->phone_id_ = phone_id; }
+  /// 投影仪 SN（12 位）。和 phone_id 一起拼成 24 位的 BLE 设备名：phoneId + sn
+  void set_tv_sn(const std::string &sn) { this->tv_sn_ = sn; }
 
   void setup() override;
   void loop() override;
@@ -39,6 +41,9 @@ class BLEAdvertiser : public Component {
   /// 网关广播（GATT Server）的厂商数据：0x013B + SN。广播空闲时立即生效，广播期间只记下来等结束还原
   void set_gateway_manufacturer(const std::vector<uint8_t> &data);
 
+  /// 只更新投影仪 SN（12 位 ASCII）：会重算 24 位设备名并立刻刷新广播
+  void set_gateway_sn(const std::string &sn);
+
   void stop_adv();
   bool is_advertising() const { return this->active_; }
 
@@ -53,6 +58,10 @@ class BLEAdvertiser : public Component {
   static bool parse_mac_(const std::string &mac, uint8_t out[6]);
 
   std::string phone_id_{};
+  std::string tv_sn_{};
+  /// 投影仪认得的"手机名"：phoneId(12) + sn(12)，24 个字符。投影仪从 scan response 的设备名里取
+  std::string gateway_name_{};
+  bool name_pending_{false};
   /// GATT 网关广播的厂商数据（0x013B + SN），由 YAML / HA 下发
   std::vector<uint8_t> gateway_manufacturer_{{0x3B, 0x01}};
 

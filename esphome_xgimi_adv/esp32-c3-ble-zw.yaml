@@ -12,9 +12,7 @@ esphome:
             ESP_LOGI("xgimi_gatt", "未内置 SN，等待 HA 下发广播目标");
             return;
           }
-          std::vector<uint8_t> d = {0x3B, 0x01};
-          for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
-          id(ble_adv)->set_gateway_manufacturer(d);
+          id(ble_adv)->set_gateway_sn(sn);
           ESP_LOGI("xgimi_gatt", "广播目标 SN = %s（HA 可通过 xgimi_gatt_target 覆盖）", sn.c_str());
 
 esp32:
@@ -31,7 +29,8 @@ external_components:
 
 ble_advertiser:
   id: ble_adv
-  phone_id: ${phone_id}   # 用于开机广播期间临时摘掉 B005<phoneId>（和 GATT 网关共用同一广播实例）
+  tv_sn: ${tv_sn}
+  phone_id: ${phone_id}   # 12 位"手机 id"，和 SN 一起拼 24 位 BLE 设备名（投影仪靠它认出这台"手机"）
 
 substitutions:
   # 12 位十六进制，代表"手机 id"。App 侧 getPhoneId() 就是这么生成的，随便给一个固定值即可，
@@ -44,22 +43,9 @@ substitutions:
   tv_sn: ""
 
 wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
   output_power: 8.5dBm
-  # 多套 Wi-Fi 一起编进去：OTA 换机/换网时只要命中其中一个就能回连，
-  # 另外设备 NVS 里上一次连过的账号也会被自动追加，双保险。
-  networks:
-    - ssid: !secret wifi_ssid
-      password: !secret wifi_password
-    - ssid: !secret wifi_ssid_backup
-      password: !secret wifi_password_backup
-    - ssid: !secret wifi_ssid3
-      password: !secret wifi_password3
-    - ssid: !secret wifi_ssid4
-      password: !secret wifi_password4
-  # 万一都没连上，设备自己开这个热点，手机连上去就能重新配网（不动固件也能救回来）
-  ap:
-    ssid: "xgimi-ble-gw"
-    password: "12345678"
 
 logger:
   level: INFO
@@ -121,14 +107,12 @@ api:
       then:
         - lambda: |-
             if (sn.length() == 12) {
-              std::vector<uint8_t> d = {0x3B, 0x01};
-              for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
-              id(ble_adv)->set_gateway_manufacturer(d);
+              id(ble_adv)->set_gateway_sn(sn);
             }
             uint32_t v = static_cast<uint32_t>(code);
             id(gatt_chr_read).set_value(reinterpret_cast<const uint8_t *>(&v), 4);
             id(gatt_chr_read).notify();
-            ESP_LOGI("xgimi_gatt", "下发按键 %d（SN=%s）", code, sn.c_str());
+            ESP_LOGI("xgimi_gatt", "下发按键 %d（SN=%s）", (int) code, sn.c_str());
 
     # ⑤b 只同步广播目标（HA 启动时调一次，不按键）
     - service: xgimi_gatt_target
@@ -140,9 +124,7 @@ api:
               ESP_LOGW("xgimi_gatt", "SN 长度不是 12（收到 %u 位），忽略", (unsigned) sn.length());
               return;
             }
-            std::vector<uint8_t> d = {0x3B, 0x01};
-            for (size_t i = 0; i < 12; i++) d.push_back(static_cast<uint8_t>(sn[i]));
-            id(ble_adv)->set_gateway_manufacturer(d);
+            id(ble_adv)->set_gateway_sn(sn);
             ESP_LOGI("xgimi_gatt", "广播目标 SN 已更新为 %s", sn.c_str());
 
     # ⑥ 重新握一次手（投影仪连上但没反应时手动补救）
@@ -186,9 +168,8 @@ bluetooth_proxy:
 # 手机侧只负责 A000 服务 + notify 4 字节键值。这里用 ESP32 冒充这台"手机"。
 esp32_ble_server:
   id: xgimi_gatt
-  # 厂商数据 315(0x013B) + 投影仪 SN（ASCII，12 字节）。投影仪靠它确认"这是我的 SN"。
-  # 这里只放公司 ID 占位，真正的 SN 由 on_boot 和 HA 下发的 xgimi_gatt_target 补上（不用改 YAML）。
-  manufacturer_data: [0x3B, 0x01]
+  # 网关态广播里不放厂商数据：投影仪只在"厂商数据为空"时才去解析 24 位设备名（phoneId + SN）。
+  # 一旦广播里带了 0x013B+SN，它就走另一条分支、要求 B005<phoneId>，而 scan response 放不下。
   on_connect:
     # 投影仪连上后发两次 200 握手（第一次可能在它订阅 notify 之前，发不出去）
     - delay: 400ms
@@ -237,8 +218,11 @@ esp32_ble_server:
             type: uint32_t
             data: 0
 
-    # 极米 App 的"连接唤醒"广播：B003 + B005<phoneId>，投影仪扫的就是这两个
+    # 极米 App 的"连接唤醒"广播：只要 B003（投影仪的扫描过滤器认这个）。
+    # B005<phoneId> 不广播——它和 24 位设备名抢 scan response 空间，phoneId 改由设备名前 12 位提供。
     - uuid: 0000B003-0000-1000-8000-00805F9B34FB
       advertise: true
     - uuid: 0000B005-0000-1000-8000-${phone_id}
-      advertise: true
+      advertise: false
+
+

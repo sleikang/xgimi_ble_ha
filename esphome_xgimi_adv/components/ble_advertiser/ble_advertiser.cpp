@@ -13,6 +13,7 @@
 #endif
 
 #include <cstdio>
+#include <cctype>
 
 namespace esphome {
 namespace ble_advertiser {
@@ -73,7 +74,31 @@ void BLEAdvertiser::setup() {
     ESP_LOGE(TAG, "esp32_ble 未就绪，广播组件不可用");
     return;
   }
-  ESP_LOGI(TAG, "广播器就绪：走 ESPHome BLEAdvertising 单通道，不再抢 Bluedroid 广播实例");
+  // 投影仪只从 scan response 的设备名里取 phoneId + sn（24 个字符），
+  // 所以这里把 BLE 设备名换掉；Manufacturer Data 反而不带（带了就走不到名字这条分支）。
+  if (!this->tv_sn_.empty()) {
+    this->set_gateway_sn(this->tv_sn_);
+  } else {
+    ESP_LOGI(TAG, "广播器就绪：等 HA 下发 SN 后再改成 24 位设备名");
+  }
+}
+
+void BLEAdvertiser::set_gateway_sn(const std::string &sn) {
+  if (sn.size() != 12) {
+    ESP_LOGW(TAG, "SN 长度不是 12（收到 %u 位），忽略", static_cast<unsigned>(sn.size()));
+    return;
+  }
+  this->tv_sn_ = sn;
+  if (this->phone_id_.size() != 12) {
+    ESP_LOGW(TAG, "phone_id 不是 12 位（%s），无法拼 24 位设备名", this->phone_id_.c_str());
+    return;
+  }
+  std::string name = this->phone_id_;
+  for (char c : sn) name.push_back(static_cast<char>(std::tolower(c)));
+  if (!this->name_pending_ && name == this->gateway_name_) return;  // 没变化就别动广播（每次按键都会带 SN）
+  this->gateway_name_ = std::move(name);
+  this->name_pending_ = true;  // 真正下发要等 esp32_ble 就绪，交给 loop()
+  ESP_LOGI(TAG, "网关设备名待生效 = %s（phoneId + SN，投影仪据此认人）", this->gateway_name_.c_str());
 }
 
 esp32_ble::ESPBTUUID BLEAdvertiser::b005_uuid_() const {
@@ -82,14 +107,17 @@ esp32_ble::ESPBTUUID BLEAdvertiser::b005_uuid_() const {
 }
 
 void BLEAdvertiser::set_gateway_manufacturer(const std::vector<uint8_t> &data) {
+  // HA 集成下发的还是 0x013B + SN 结构：这里只把 SN 取出来改成设备名，
+  // 厂商数据本身不再放进广播（scan response 放不下 24 位名字 + 厂商数据两样）。
   this->gateway_manufacturer_ = data;
-  if (this->active_) {
-    // 开机广播正在进行，等它结束再还原，避免把开机数据提前覆盖掉
+  if (data.size() == 14) {
+    std::string sn;
+    for (size_t i = 2; i < 14; i++) sn.push_back(static_cast<char>(data[i]));
+    this->set_gateway_sn(sn);
     return;
   }
-  if (esp32_ble::global_ble == nullptr) return;
-  esp32_ble::global_ble->advertising_set_manufacturer_data(this->gateway_manufacturer_);
-  esp32_ble::global_ble->advertising_refresh();
+  ESP_LOGW(TAG, "厂商数据 %u 字节，未包含 12 位 SN，未更新网关设备名",
+           static_cast<unsigned>(data.size()));
 }
 
 void BLEAdvertiser::apply_() {
@@ -117,14 +145,9 @@ void BLEAdvertiser::restore_() {
 
   if (this->xgimi_mode_) {
     ble->advertising_remove_service_uuid(esp32_ble::ESPBTUUID::from_uint16(XGIMI_WAKE_SERVICE_UUID));
-    // 网关的两个服务挂回去（先删再加，避免重复堆积）
+    // 只留 B003（投影仪的扫描过滤器认它），phoneId 靠设备名给，不占广播空间
     ble->advertising_remove_service_uuid(esp32_ble::ESPBTUUID::from_uint16(XGIMI_CONN_SERVICE_UUID));
     ble->advertising_add_service_uuid(esp32_ble::ESPBTUUID::from_uint16(XGIMI_CONN_SERVICE_UUID));
-    auto b005 = this->b005_uuid_();
-    if (b005.is_set()) {
-      ble->advertising_remove_service_uuid(b005);
-      ble->advertising_add_service_uuid(b005);
-    }
   }
   for (uint16_t uuid : this->extra_uuids_) {
     ble->advertising_remove_service_uuid(esp32_ble::ESPBTUUID::from_uint16(uuid));
@@ -132,10 +155,11 @@ void BLEAdvertiser::restore_() {
   this->extra_uuids_.clear();
   this->xgimi_mode_ = false;
 
-  ble->advertising_set_manufacturer_data(this->gateway_manufacturer_);
+  // 网关广播不再带厂商数据：SN 与 phoneId 都写在 24 位设备名里
+  std::vector<uint8_t> none;
+  ble->advertising_set_manufacturer_data(none);
   ble->advertising_refresh();
-  ESP_LOGI(TAG, "广播已还原为 GATT 网关（厂商数据 %u 字节）",
-           static_cast<unsigned>(this->gateway_manufacturer_.size()));
+  ESP_LOGI(TAG, "广播已还原为 GATT 网关（设备名 %s）", this->gateway_name_.c_str());
 }
 
 void BLEAdvertiser::begin_(std::vector<uint8_t> manuf, bool xgimi_mode, const std::vector<uint16_t> &extra_uuids,
@@ -248,6 +272,13 @@ void BLEAdvertiser::stop_adv() {
 }
 
 void BLEAdvertiser::loop() {
+  // BLE 名字必须在栈起来之后再改：setup() 里 global_ble 可能还没建好
+  if (this->name_pending_ && !this->gateway_name_.empty() && esp32_ble::global_ble != nullptr) {
+    esp32_ble::global_ble->set_name(this->gateway_name_.c_str());
+    this->name_pending_ = false;
+    if (!this->active_) esp32_ble::global_ble->advertising_refresh();
+    ESP_LOGI(TAG, "网关设备名已生效 = %s", this->gateway_name_.c_str());
+  }
   if (!this->active_ || this->forever_) return;
   if (millis() >= this->stop_at_) this->restore_();
 }
@@ -255,8 +286,8 @@ void BLEAdvertiser::loop() {
 void BLEAdvertiser::dump_config() {
   ESP_LOGCONFIG(TAG, "通用 BLE 广播器:");
   ESP_LOGCONFIG(TAG, "  广播层：ESPHome BLEAdvertising（与 esp32_ble_server 共用同一个实例）");
-  ESP_LOGCONFIG(TAG, "  网关厂商数据：%u 字节", static_cast<unsigned>(this->gateway_manufacturer_.size()));
-  ESP_LOGCONFIG(TAG, "  phone_id：%s", this->phone_id_.empty() ? "(未配置，B005 无法临时摘除)" : this->phone_id_.c_str());
+  ESP_LOGCONFIG(TAG, "  网关设备名：%s", this->gateway_name_.empty() ? "(等 SN)" : this->gateway_name_.c_str());
+  ESP_LOGCONFIG(TAG, "  phone_id：%s", this->phone_id_.empty() ? "(未配置)" : this->phone_id_.c_str());
 }
 
 }  // namespace ble_advertiser
