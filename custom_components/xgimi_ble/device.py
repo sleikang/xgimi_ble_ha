@@ -182,6 +182,11 @@ class XGimiDevice:
         return self.lan.state_value(*keys) if self.lan is not None else None
 
     @property
+    def feature_options(self) -> dict[str, dict[str, str]]:
+        """50022 功能树里的「父 key → {设备值: 中文名}」。"""
+        return self.lan.feature_options if self.lan is not None else {}
+
+    @property
     def last_action(self) -> int | None:
         """局域网最近一次回包的 action（没有蓝牙回传时用于展示协议回传）。"""
         return self.lan.last_action if self.lan is not None else None
