@@ -113,6 +113,8 @@ class XGimiLanClient:
         # 解析后的设备状态（50022 的设备信息 + 50023 的状态表）
         self.device_info: dict[str, Any] = {}
         self.state_values: dict[str, Any] = {}
+        # 50022 功能树解析出的可选枚举：父 key → {设备值: 中文名}
+        self.feature_options: dict[str, dict[str, str]] = {}
         self.last_action: int | None = None
         self.last_action_at: float = 0.0
 
@@ -271,6 +273,7 @@ class XGimiLanClient:
             detail = ((payload.get("deviceFunctionsInfo") or {}).get("detail")) or {}
             if isinstance(detail, dict):
                 self.device_info = {k: v for k, v in detail.items() if not isinstance(v, (dict, list))}
+            self._parse_feature_options(payload)
         elif action == 50024:
             detail = payload.get("featureDetailInfo") or {}
             if isinstance(detail, dict):
@@ -315,6 +318,45 @@ class XGimiLanClient:
                             value = text.lower() == "true"
                     values[key] = value
                 self.state_values.update(values)
+
+    def _parse_feature_options(self, payload: dict[str, Any]) -> None:
+        """从 50022 功能树抽出「父功能 → 可选项 {设备值: 中文名}」。
+
+        例：imageMode 下挂 imageModeMovie(value=1,name=观影)、imageModeGame(4,游戏)…
+        只收 value 非空且带 name 的子项；value 为空的子项是下一层容器。
+        """
+        roots = (payload.get("deviceFunctionsInfo") or {}).get("hard") or []
+        found: dict[str, dict[str, str]] = {}
+
+        def collect(node: Any) -> None:
+            if isinstance(node, dict):
+                key = node.get("key")
+                children = node.get("category")
+                if isinstance(key, str) and isinstance(children, list) and children:
+                    options: dict[str, str] = {}
+                    for child in children:
+                        if not isinstance(child, dict):
+                            continue
+                        value = child.get("value")
+                        label = child.get("name")
+                        if not isinstance(value, str) or value == "":
+                            continue
+                        if not isinstance(label, str) or not label:
+                            continue
+                        if "=" in value or "&" in value:
+                            continue  # "1=10"/"15&30" 是范围，不是枚举
+                        options[value] = label
+                    if options:
+                        found[key] = options
+                for item in node.values():
+                    collect(item)
+            elif isinstance(node, list):
+                for item in node:
+                    collect(item)
+
+        collect(roots)
+        if found:
+            self.feature_options = found
 
     @property
     def merged_state(self) -> dict[str, Any]:
@@ -416,7 +458,7 @@ class XGimiLanClient:
         await asyncio.sleep(0.3)
         await self.async_send_command("device_state")
         await asyncio.sleep(0.5)
-        for key in ("pictureLight", "lightMode"):
+        for key in ("pictureLight", "imageMode", "soundEffect", "3d", "lightMode"):
             try:
                 await self.async_send_command("feature_state", key)
             except XGimiBleError:
