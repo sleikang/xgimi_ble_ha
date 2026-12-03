@@ -46,7 +46,7 @@ class XGimiNumber(XGimiBaseEntity, NumberEntity):
     """局域网参数滑杆，走 50009 / 50017。"""
 
     _attr_mode = NumberMode.SLIDER
-    _attr_assumed_state = True
+    _attr_assumed_state = False
 
     def __init__(self, entry: ConfigEntry, key: str) -> None:
         super().__init__(entry, f"number-{key}")
@@ -122,6 +122,6 @@ class XGimiNumber(XGimiBaseEntity, NumberEntity):
             attrs["档位"] = self._to_device_value(self._value) if self._value else None
             attrs["说明"] = (
                 "光机亮度 1-10 档（action 47000），10 档 = 100%；"
-                "设备不回传亮度，滑杆值来自最近一次下发"
+                "当前值来自 50024 key=pictureLight 回读（1-10 档 ×10 = 百分比）"
             )
         return attrs
