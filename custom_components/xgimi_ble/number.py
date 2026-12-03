@@ -12,21 +12,24 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .ble_client import XGimiBleError
 from .entity import XGimiBaseEntity
+from .lan_commands import BRIGHTNESS_LEVEL_MAX
 
 _LOGGER = logging.getLogger(__name__)
 
 NUMBERS: dict[str, tuple[str, str, float, float, float, str]] = {
     # key: (名称, 图标, min, max, step, 单位)
     "volume": ("音量", "mdi:volume-high", 0, 100, 1, "%"),
-    "brightness": ("亮度", "mdi:brightness-6", 1, 10, 1, ""),
+    # 光机亮度：设备按 1-10 档（App 用档位换算成百分比，10 档 = 100%）
+    "brightness": ("亮度", "mdi:brightness-6", 10, 100, 10, "%"),
 }
 
 # 每个滑杆在设备状态里的取值键（50022 的 detail / 50023 的 state）
+# 亮度设备完全不回传（detail/state 里都没有 brightness 字段），只能乐观值
 VALUE_KEYS: dict[str, tuple[str, ...]] = {
     "volume": ("currentVolume", "volume"),
-    "brightness": ("brightness", "light", "currentBrightness"),
 }
 
+# 亮度档位上限见 lan_commands.BRIGHTNESS_LEVEL_MAX
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -74,7 +77,8 @@ class XGimiNumber(XGimiBaseEntity, NumberEntity):
 
     @property
     def native_value(self) -> float | None:
-        state_value = self.client.state_value(*VALUE_KEYS[self.key])
+        keys = VALUE_KEYS.get(self.key)
+        state_value = self.client.state_value(*keys) if keys else None
         if state_value is not None:
             try:
                 value = float(state_value)
@@ -87,12 +91,20 @@ class XGimiNumber(XGimiBaseEntity, NumberEntity):
                 return value
         return self._value
 
+    def _to_device_value(self, value: float) -> int:
+        """HA 里的百分比 → 设备侧档位。亮度是 1-10 档，10% = 1 档、100% = 10 档。"""
+        if self.key == "brightness":
+            level = int(round(float(value) / (100 / BRIGHTNESS_LEVEL_MAX)))
+            return max(1, min(BRIGHTNESS_LEVEL_MAX, level))
+        return int(value)
+
     async def async_set_native_value(self, value: float) -> None:
+        # 亮度按百分比下发（lan_commands.brightness_payload 内部再换算成 1-10 档）
         try:
-            await self.client.async_send_command(self.key, int(value))
+            await self.client.async_send_command(self.key, int(round(float(value))))
         except XGimiBleError as err:
             raise HomeAssistantError(str(err)) from err
-        self._value = value
+        self._value = float(value)
         self.async_write_ha_state()
         # 改完立即回读，保持滑杆与设备一致
         await self.coordinator.async_refresh_state()
@@ -100,5 +112,12 @@ class XGimiNumber(XGimiBaseEntity, NumberEntity):
     @property
     def extra_state_attributes(self) -> dict:
         attrs = dict(super().extra_state_attributes)
-        attrs["设备上报"] = self.client.state_value(*VALUE_KEYS[self.key])
+        keys = VALUE_KEYS.get(self.key)
+        attrs["设备上报"] = self.client.state_value(*keys) if keys else None
+        if self.key == "brightness":
+            attrs["档位"] = self._to_device_value(self._value) if self._value else None
+            attrs["说明"] = (
+                "光机亮度 1-10 档（action 47000），10 档 = 100%；"
+                "设备不回传亮度，滑杆值来自最近一次下发"
+            )
         return attrs

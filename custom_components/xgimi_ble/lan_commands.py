@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+# 光机亮度档位上限（TV 端 LightModeManager 默认 setInfo(10, 100, 100, 100)）
+BRIGHTNESS_LEVEL_MAX = 10
+
 # ------------------------------------------------------------ 无参数指令
 # action → (中文名, 说明)
 SIMPLE_COMMANDS: dict[str, tuple[int, str, str]] = {
@@ -122,13 +125,25 @@ def power_option_payload(option: int) -> dict[str, Any]:
 
 
 def brightness_payload(value: int) -> dict[str, Any]:
-    """投影亮度：`new ControlCmd(4, value)`，App 限制 1-10。
+    """光机亮度百分比（0-100）：换算成 1-10 档，action 47000 + `controlCmd.type`。
 
-    来自 DeviceProxy.sendAdjustBrightness：action 20000、type "2"、ControlCmd(4, value, null)。
-    原先用的 50017 是 CP02 光机的灯亮度，对普通机型无效。
+    证据（TV 端 `com.xgimi.mobileinteraction.control.MobileControl`）：
+    `case 47000 -> adjustBrightness(Integer.valueOf(controlCmd.type).toString())`
+    → `MiddlewareManager.adjustBrightness(byte)` → `GmDisplayManager.setDlpLumensLevel(byte)`，
+    即 DLP 光源亮度档位（`LightModeManager` 里默认 `setInfo(10, 100, 100, 100)`，
+    说明档位上限是 10，App 的「亮度 100%」就是 10/10）。
+
+    注意 ControlCmd(4, x) 走的是 `CallBackCenter.getModePlaySetting` → `setImageMode(x)`，
+    那是「图像模式/色彩模式」的选择项，且只在播放视频时生效 —— 原来的滑杆其实一直在切图像模式。
     """
-    value = max(1, min(10, int(value)))
-    return control_payload(4, value)
+    percent = max(0, min(100, int(float(value))))
+    level = int(round(percent / (100 / BRIGHTNESS_LEVEL_MAX)))
+    level = max(1, min(BRIGHTNESS_LEVEL_MAX, level))
+    return {
+        "action": 47000,
+        "msgid": "2",
+        "controlCmd": {"mode": 0, "type": level, "time": 0, "delayTime": 0},
+    }
 
 
 def open_app_payload(package: str, params: list | None = None) -> dict[str, Any]:

@@ -41,8 +41,8 @@ SELECTS: dict[str, tuple[str, str, list[str]]] = {
         ["0", "1", "2", "3", "4", "5", "6", "7"],
     ),
     "brightness_mode": (
-        "亮度模式",
-        "mdi:brightness-percent",
+        "光源模式（色彩）",
+        "mdi:palette-swatch",
         ["0", "1", "2"],
     ),
 }
