@@ -23,10 +23,11 @@ NUMBERS: dict[str, tuple[str, str, float, float, float, str]] = {
     "brightness": ("亮度", "mdi:brightness-6", 10, 100, 10, "%"),
 }
 
-# 每个滑杆在设备状态里的取值键（50022 的 detail / 50023 的 state）
-# 亮度设备完全不回传（detail/state 里都没有 brightness 字段），只能乐观值
+# 每个滑杆在设备状态里的取值键（50022 detail / 50023 state / 50024 功能项）
+# 亮度用 50024 key=pictureLight 回包，值是 1-10 档（50022 功能清单里 pictureLight 标的是 "1=10"）
 VALUE_KEYS: dict[str, tuple[str, ...]] = {
     "volume": ("currentVolume", "volume"),
+    "brightness": ("pictureLight",),
 }
 
 # 亮度档位上限见 lan_commands.BRIGHTNESS_LEVEL_MAX
@@ -85,6 +86,9 @@ class XGimiNumber(XGimiBaseEntity, NumberEntity):
             except (TypeError, ValueError):
                 value = None
             else:
+                if self.key == "brightness":
+                    # 设备回的是 1-10 档，HA 里按百分比展示
+                    value = value * (100 / BRIGHTNESS_LEVEL_MAX)
                 # 设备上报比本地记忆更可信，顺手刷新一次
                 if value != self._value:
                     self._value = value

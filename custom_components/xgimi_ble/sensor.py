@@ -26,7 +26,7 @@ LAN_ACTION_NAMES: dict[int, str] = {
     50036: "按键回包（status.state）",
     50022: "设备信息（音量/图像模式等）",
     50023: "设备状态表",
-    50024: "功能默认值",
+    50024: "功能状态（单键查询）",
     10003: "心跳/保活回包",
     50009: "音量设置回包",
     50017: "亮度设置回包",
@@ -157,3 +157,4 @@ class XGimiNotificationSensor(XGimiBaseEntity, SensorEntity):
             "局域网回包含义": LAN_ACTION_NAMES.get(action, ""),
             "完整回包": self.client.last_reply or None,
         }
+

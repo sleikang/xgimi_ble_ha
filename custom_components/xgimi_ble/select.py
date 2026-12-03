@@ -43,8 +43,20 @@ SELECTS: dict[str, tuple[str, str, list[str]]] = {
     "brightness_mode": (
         "光源模式（色彩）",
         "mdi:palette-swatch",
-        ["0", "1", "2"],
+        ["标准", "冷色", "护眼", "自定义"],
     ),
+}
+
+# 需要「中文选项 → 下发给设备的取值」的映射（其余 select 直接下发选项字符串）
+# 来源：50022 功能清单 pictureColorMode → lightMode 子项
+#   lightModeStandard=0 / lightModeUser=6 / lightModeEye=16 / lightModeLight=17
+OPTION_VALUES: dict[str, dict[str, str]] = {
+    "brightness_mode": {
+        "标准": "0",
+        "自定义": "6",
+        "护眼": "16",
+        "冷色": "17",
+    },
 }
 
 
@@ -53,7 +65,7 @@ STATE_KEYS: dict[str, tuple[str, ...]] = {
     "sound_mode": ("soundMode", "soundEffect"),
     "projection_mode": ("projectionMode", "deviceMode"),
     "3d_mode": ("current3DFormat", "3dMode"),
-    "brightness_mode": ("brightnessMode",),
+    "brightness_mode": ("lightMode",),
 }
 
 
@@ -140,11 +152,16 @@ class XGimiSelect(XGimiBaseEntity, SelectEntity):
     def current_option(self) -> str | None:
         if self._attr_current_option is not None:
             return self._attr_current_option
+        reverse = {v: k for k, v in OPTION_VALUES.get(self.key, {}).items()}
         for key in STATE_KEYS.get(self.key, ()):
             value = self.client.state_value(key)
-            if value is None:
+            if value is None or value == "":
                 continue
             text = str(value)
+            if reverse:
+                if text not in reverse:
+                    continue
+                return reverse[text]
             if text not in self._attr_options:
                 self._attr_options = [*self._attr_options, text]
             return text
@@ -158,9 +175,11 @@ class XGimiSelect(XGimiBaseEntity, SelectEntity):
         return attrs
 
     async def async_select_option(self, option: str) -> None:
+        value = OPTION_VALUES.get(self.key, {}).get(option, option)
         try:
-            await self.client.async_send_command(self.key, option)
+            await self.client.async_send_command(self.key, value)
         except XGimiBleError as err:
             raise HomeAssistantError(str(err)) from err
         self._attr_current_option = option
         self.async_write_ha_state()
+        await self.coordinator.async_refresh_state()

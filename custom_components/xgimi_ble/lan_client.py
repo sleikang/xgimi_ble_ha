@@ -271,7 +271,23 @@ class XGimiLanClient:
             detail = ((payload.get("deviceFunctionsInfo") or {}).get("detail")) or {}
             if isinstance(detail, dict):
                 self.device_info = {k: v for k, v in detail.items() if not isinstance(v, (dict, list))}
-        elif action == 50023:
+        elif action == 50024:
+            detail = payload.get("featureDetailInfo") or {}
+            if isinstance(detail, dict):
+                key = detail.get("key")
+                if isinstance(key, str) and key:
+                    value = detail.get("value")
+                    if value == "" or value is None:
+                        # lightMode 这类取当前选项的项，值放在 curChildItem 里
+                        value = detail.get("curChildItem")
+                    if isinstance(value, str):
+                        text = value.strip()
+                        if text.replace(".", "", 1).lstrip("-").isdigit():
+                            try:
+                                value = int(float(text))
+                            except ValueError:
+                                pass
+                    self.state_values[key] = value
             info = payload.get("deviceStateInfo") or {}
             items = info.get("state") or []
             if isinstance(items, list):
@@ -395,11 +411,18 @@ class XGimiLanClient:
         await self.async_send_payload(build(name, value))
 
     async def async_get_state(self) -> dict[str, Any]:
-        """查询设备能力(50022)与状态(50023)，回包解析在 merged_state。"""
+        """查询设备能力(50022)、状态(50023) 与关键功能项(50024)。"""
         await self.async_send_command("device_feature")
         await asyncio.sleep(0.3)
         await self.async_send_command("device_state")
-        await asyncio.sleep(0.6)
+        await asyncio.sleep(0.5)
+        for key in ("pictureLight", "lightMode"):
+            try:
+                await self.async_send_command("feature_state", key)
+            except XGimiBleError:
+                _LOGGER.debug("查询功能项 %s 失败", key)
+            await asyncio.sleep(0.2)
+        await asyncio.sleep(0.4)
         return self.merged_state
 
     async def async_heartbeat(self) -> None:

@@ -26,9 +26,9 @@ SIMPLE_COMMANDS: dict[str, tuple[int, str, str]] = {
     "auto_keystone": (50028, "自动梯形校正", "App 里的「自动校正」"),
     "auto_focus": (46000, "自动对焦", "TV 端 MobileControl case 46000 → MiddlewareManager.autoFocus()"),
     "upgrade_ui": (50030, "升级界面", "打开系统升级界面"),
-    "device_state": (50023, "查询设备状态", "设备回包带音量/亮度/模式等"),
+    "device_state": (50023, "查询设备状态", "设备回包带音量/模式等"),
     "device_feature": (50022, "查询设备能力", "回包是功能清单"),
-    "device_feature_default": (50024, "查询功能默认值", "回包是各功能的默认值"),
+    "device_feature_default": (50024, "查询功能状态（空 key）", "50024 必须带 commonCmd.key，否则回包 value 为空"),
     "get_light": (50040, "查询 CP02 灯状态", "仅带 CP02 光机的机型"),
 }
 
@@ -36,7 +36,8 @@ SIMPLE_COMMANDS: dict[str, tuple[int, str, str]] = {
 # name → (action, commonCmd 的键)
 PARAM_COMMANDS: dict[str, tuple[int, str]] = {
     "volume": (50009, "volume"),  # 0-100（50022 回包里的 currentVolume/maxVolume）
-    "brightness_mode": (50016, "mode"),  # 亮度模式
+    "feature_state": (50024, "key"),  # 查询单个功能当前值，例如 pictureLight / lightMode
+    "brightness_mode": (50016, "mode"),  # 光源（亮度/色彩）模式
     "image_mode": (50025, "mode"),  # 图像模式
     "sound_mode": (50014, "mode"),  # 声音模式
     "projection_mode": (50006, "mode"),  # 正装/倒装/背投
