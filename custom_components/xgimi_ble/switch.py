@@ -58,6 +58,19 @@ class XGimiCommandSwitch(XGimiBaseEntity, SwitchEntity):
     def is_on(self) -> bool | None:
         return self._is_on
 
+    @property
+    def icon(self) -> str:
+        """图标跟着状态走，显示的是「按下去会发生什么」。
+
+        静音中 → 显示喇叭（按一下取消静音）；未静音 → 显示静音符号。
+        音乐模式中 → 显示 music-off（按一下退出）；否则显示 music。
+        """
+        if self.key == "mute":
+            return "mdi:volume-high" if self._is_on else "mdi:volume-off"
+        if self.key == "music_mode":
+            return "mdi:music-off" if self._is_on else "mdi:music"
+        return self._attr_icon
+
     async def async_turn_on(self, **kwargs) -> None:
         try:
             await self.client.async_send_command(self._cmd_on)
