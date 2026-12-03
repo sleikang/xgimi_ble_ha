@@ -369,7 +369,13 @@ class XGimiDevice:
 
     @property
     def lan_key_available(self) -> bool:
-        """局域网按键是否可用：只要填了 IP 就放行（真正不可达时按下会明确报错）。"""
+        """只走局域网的按键是否可用。
+
+        投影仪 BLE 侧不认这些键（例如 menu_long=14），当前协议选蓝牙时直接判为
+        不可用（实体显示「不可用」），避免点了毫无反应。
+        """
+        if self._protocol == TRANSPORT_BLE:
+            return False
         return self.lan is not None
 
     async def async_send_command(self, name: str, value: Any = None) -> None:

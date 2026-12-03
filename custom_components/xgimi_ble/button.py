@@ -62,7 +62,7 @@ class XGimiKeyButton(XGimiBaseEntity, ButtonEntity):
         self._attr_name = name
         self._attr_icon = icon
         if key in LAN_ONLY_KEYS:
-            self._protocol_hint = "仅局域网 TCP（蓝牙通道投影仪不识别“设置”键）"
+            self._protocol_hint = "仅局域网 TCP（蓝牙通道投影仪不识别“设置”键，蓝牙模式下不可用）"
 
     @property
     def available(self) -> bool:
@@ -84,6 +84,7 @@ class XGimiKeyButton(XGimiBaseEntity, ButtonEntity):
 COMMAND_BUTTONS: dict[str, tuple[str, str]] = {
     "keystone": ("mdi:grid", "一键梯形校正"),
     "auto_keystone": ("mdi:auto-fix", "自动梯形校正"),
+    "auto_focus": ("mdi:image-filter-center-focus", "自动对焦"),
     "close_optical": ("mdi:projector-off", "关闭光机"),
     "dormant": ("mdi:sleep", "休眠"),
     "reboot": ("mdi:restart", "重启"),

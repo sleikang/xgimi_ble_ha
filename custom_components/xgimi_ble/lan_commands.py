@@ -21,7 +21,7 @@ SIMPLE_COMMANDS: dict[str, tuple[int, str, str]] = {
     "reboot": (50029, "重启", "重启投影仪"),
     "keystone": (50005, "一键梯形校正", "自动梯形校正"),
     "auto_keystone": (50028, "自动梯形校正", "App 里的「自动校正」"),
-    "zoom_ui": (50031, "手动变焦界面", "打开变焦调节界面"),
+    "auto_focus": (46000, "自动对焦", "TV 端 MobileControl case 46000 → MiddlewareManager.autoFocus()"),
     "upgrade_ui": (50030, "升级界面", "打开系统升级界面"),
     "device_state": (50023, "查询设备状态", "设备回包带音量/亮度/模式等"),
     "device_feature": (50022, "查询设备能力", "回包是功能清单"),
@@ -99,6 +99,18 @@ def smooth_focus_payload(value: int) -> dict[str, Any]:
     return control_payload(2, 1, 0, zoomfocus={"mode": 1, "value": value})
 
 
+def zoom_ui_payload(value: Any = None) -> dict[str, Any]:
+    """变焦/缩放界面：action 50031 + `commonCmd.open`。
+
+    证据：TV 端 `MobileControl.dealOpenZoom` 读 `commonCmd["open"]`，
+    空字符串或缺失时直接 `getDealCmdStatus(false, ...)` 什么都不做 —— 这就是原来
+    「变焦界面」按钮点了没反应的原因。非 "0" 走 `Settings://…/picture/zoom`，
+    "0" 走 `…/picture/zoom_hide`（打开后再点一次即可收起）。
+    """
+    open_flag = "0" if str(value) == "0" else "1"
+    return {"action": 50031, "msgid": "70002", "commonCmd": {"open": open_flag}}
+
+
 def power_off_delay_payload(seconds: int) -> dict[str, Any]:
     """定时关机：ControlCmd(6, 3, time)。"""
     return control_payload(6, 3, max(0, int(seconds)))
@@ -145,6 +157,7 @@ def build(name: str, value: Any = None) -> dict[str, Any]:
 
 
 SPECIAL: dict[str, Callable[[Any], dict[str, Any]]] = {
+    "zoom_ui": lambda v: zoom_ui_payload(v),
     "brightness": lambda v: brightness_payload(int(v)),
     "screenshot": lambda v: screenshot_payload(int(v or 0)),
     "clean_cache": lambda v: clean_cache_payload(),
