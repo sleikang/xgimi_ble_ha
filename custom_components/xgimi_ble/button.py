@@ -43,6 +43,13 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
+# 投影仪 BLE 侧不认识的按键（只有局域网 TCP 通道能生效）
+# 证据：TV 端 XgimiKeyEvent.keyModeByBlueTooth 只处理 "0"~"9" 与 "116"，没有 "14"，
+# 蓝牙通道发 14（menu_long）会被静默丢弃；而 TCP 侧发 "12" 由 DeviceSettingManager
+# 处理，能正常打开设置界面。
+LAN_ONLY_KEYS: set[str] = {"menu_long"}
+
+
 class XGimiKeyButton(XGimiBaseEntity, ButtonEntity):
     """单个遥控按键。"""
 
@@ -54,9 +61,20 @@ class XGimiKeyButton(XGimiBaseEntity, ButtonEntity):
         icon, name = BUTTONS[key]
         self._attr_name = name
         self._attr_icon = icon
+        if key in LAN_ONLY_KEYS:
+            self._protocol_hint = "仅局域网 TCP（蓝牙通道投影仪不识别“设置”键）"
+
+    @property
+    def available(self) -> bool:
+        if self.key in LAN_ONLY_KEYS:
+            return self.client.lan_key_available
+        return super().available
 
     async def async_press(self) -> None:
         try:
+            if self.key in LAN_ONLY_KEYS:
+                await self.client.async_send_lan_key(KEY_CODES[self.key])
+                return
             await self.client.async_send_key(KEY_CODES[self.key])
         except XGimiBleError as err:
             raise HomeAssistantError(str(err)) from err

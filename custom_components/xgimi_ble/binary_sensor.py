@@ -50,9 +50,13 @@ class XGimiInRangeSensor(XGimiBaseEntity, BinarySensorEntity):
 
 
 class XGimiConnectedSensor(XGimiBaseEntity, BinarySensorEntity):
-    """与设备的 GATT 连接状态。"""
+    """HA 本机是否通过自带蓝牙直连投影仪（bleak）。
 
-    _attr_name = "蓝牙已连接"
+    注意：走 ESP32 网关时投影仪是连到 ESP32，HA 本机并没有直连，
+    所以这个传感器会一直是关闭 —— 这是正常的，不代表按键通道不可用。
+    """
+
+    _attr_name = "本机蓝牙直连"
     _attr_icon = "mdi:bluetooth-connect"
 
     def __init__(self, entry: ConfigEntry) -> None:
@@ -60,7 +64,7 @@ class XGimiConnectedSensor(XGimiBaseEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.client.connected
+        return self.client.ble_connected
 
     @property
     def available(self) -> bool:
@@ -68,7 +72,12 @@ class XGimiConnectedSensor(XGimiBaseEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"error": self.client.error}
+        return {
+            "error": self.client.error,
+            "本机蓝牙直连": self.client.ble_connected,
+            "局域网已连接": self.client.lan_connected,
+            "最近一次通道": self.client.last_transport,
+        }
 
 
 class XGimiLanConnectedSensor(XGimiBaseEntity, BinarySensorEntity):

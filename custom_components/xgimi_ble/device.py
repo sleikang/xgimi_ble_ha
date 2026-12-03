@@ -344,6 +344,34 @@ class XGimiDevice:
         self.error = None
         self._handle_child_change()
 
+    async def async_send_lan_key(self, code: int, keep_alive: float = 8.0) -> None:
+        """强制走局域网发单个按键（不看协议下拉）。
+
+        用于投影仪 BLE 侧不认、只有 TCP 通道能生效的按键（例如“设置”= menu_long）。
+        蓝牙模式下心跳不会保活局域网，这里按需现连。
+        """
+        if self.lan is None:
+            raise XGimiBleError(
+                "这个按键只能走局域网（TCP），但集成里没有配置投影仪 IP"
+            )
+        try:
+            await self.lan.async_send_key(code, keep_alive=keep_alive)
+        except XGimiBleError as err:
+            self.error = f"局域网发送失败: {err}"
+            self._handle_child_change()
+            raise XGimiBleError(f"局域网发送失败：{err}") from err
+        self._active = "lan"
+        self.last_transport = "lan"
+        self.last_key = code
+        self._lan_ok_at = time.monotonic()
+        self.error = None
+        self._handle_child_change()
+
+    @property
+    def lan_key_available(self) -> bool:
+        """局域网按键是否可用：只要填了 IP 就放行（真正不可达时按下会明确报错）。"""
+        return self.lan is not None
+
     async def async_send_command(self, name: str, value: Any = None) -> None:
         """局域网专属指令（音量/亮度/图像模式/重启…），蓝牙无法承担。"""
         if self._protocol == TRANSPORT_BLE:
