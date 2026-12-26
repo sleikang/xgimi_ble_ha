@@ -96,8 +96,9 @@ def _run_btmgmt(ad_hex: str) -> None:
     btmgmt = shutil.which("btmgmt")
     if not btmgmt:
         raise HomeAssistantError(
-            "当前主机不具备 BLE 广播能力（未找到 btmgmt）。请用 nRF Connect / ESP32 "
-            f"等工具广播该厂商数据完成开机: {ad_hex}"
+            "当前主机不具备 BLE 广播能力（未找到 btmgmt），请在集成选项里配置「开机服务」"
+            "（如 esphome.esp32_c3_ble_zw_xgimi_wake）由 ESP32 广播开机: "
+            f"{ad_hex}"
         )
     try:
         subprocess.run(
@@ -167,6 +168,7 @@ async def async_broadcast_wake(
         wake_data = entry_data.get(CONF_WAKE_SERVICE_DATA)
 
     target = _parse_service_name(wake_service or "")
+    service_error: Exception | None = None
     if target is not None:
         data = _build_wake_service_data(address, wake_data)
         try:
@@ -176,6 +178,7 @@ async def async_broadcast_wake(
             _LOGGER.info("开机服务 %s.%s 调用成功（%s）", target[0], target[1], data)
             return "service"
         except Exception as err:  # noqa: BLE001 服务不存在/参数不符/设备离线都走这里
+            service_error = err
             _LOGGER.warning(
                 "开机服务 %s.%s 调用失败（%s），回落本机蓝牙广播",
                 target[0],
@@ -190,7 +193,16 @@ async def async_broadcast_wake(
     payload = build_wake_payload(address)
     ad_hex = (bytes([len(payload) + 1, 0xFF]) + payload).hex()
     _LOGGER.info("本机蓝牙开机广播包(%s): %s", address, payload.hex())
-    await hass.async_add_executor_job(_run_btmgmt, ad_hex)
+    try:
+        await hass.async_add_executor_job(_run_btmgmt, ad_hex)
+    except HomeAssistantError as err:
+        if service_error is not None and target is not None:
+            # 两条路都失败时把真正的第一现场说清楚，别只报“没有 btmgmt”
+            raise HomeAssistantError(
+                f"开机失败：ESP32 广播服务 {target[0]}.{target[1]} 调用失败（{service_error}），"
+                f"本机蓝牙广播也不可用（{err}）"
+            ) from err
+        raise
     return "local"
 
 

@@ -274,39 +274,39 @@ class XGimiDevice:
         except Exception as err:  # noqa: BLE001 - 网关离线时静默
             _LOGGER.debug("同步蓝牙网关广播目标失败（可忽略）：%s", err)
 
+    async def _async_send_ble_key(self, code: int, keep_alive: float = 8.0) -> None:
+        """走蓝牙通道发一个按键：优先 ESP32 GATT 网关，其次 HA 主机本机蓝牙。"""
+        if self.ble_key_service:
+            # 走 ESP32 的 GATT Server 网关（投影仪主动连 ESP32，由它 notify 键值）
+            try:
+                domain, service = self.ble_key_service.split(".", 1)
+            except ValueError as err:
+                raise XGimiBleError(
+                    f"蓝牙网关服务名不合法：{self.ble_key_service}（应为 domain.service）"
+                ) from err
+            try:
+                payload = {"code": int(code)}
+                if self.ble_gateway_sn:
+                    # 顺带把广播里的投影仪 SN 同步成这台设备的 SN（自愈，不怕刷错固件）
+                    payload["sn"] = self.ble_gateway_sn
+                await self.hass.services.async_call(
+                    domain, service, payload, blocking=True
+                )
+            except Exception as err:  # noqa: BLE001 - 服务内部异常统一转成可读错误
+                raise XGimiBleError(f"调用蓝牙网关失败：{err}") from err
+            return
+
+        if self.ble.control_supported is False:
+            raise XGimiBleError(
+                "这台投影仪不支持蓝牙按键（BLE 只用于开机广播）；请把控制协议切到局域网 (TCP)"
+            )
+        await self.ble.async_send_key(code, keep_alive=keep_alive)
+
     async def async_send_key(self, code: int, keep_alive: float = 8.0) -> None:
         errors: list[str] = []
 
         if self._protocol == TRANSPORT_BLE:
-            if self.ble_key_service:
-                # 走 ESP32 的 GATT Server 网关（投影仪主动连 ESP32，由它 notify 键值）
-                try:
-                    domain, service = self.ble_key_service.split(".", 1)
-                except ValueError as err:
-                    raise XGimiBleError(
-                        f"蓝牙网关服务名不合法：{self.ble_key_service}（应为 domain.service）"
-                    ) from err
-                try:
-                    payload = {"code": int(code)}
-                    if self.ble_gateway_sn:
-                        # 顺带把广播里的投影仪 SN 同步成这台设备的 SN（自愈，不怕刷错固件）
-                        payload["sn"] = self.ble_gateway_sn
-                    await self.hass.services.async_call(
-                        domain, service, payload, blocking=True
-                    )
-                except Exception as err:  # noqa: BLE001 - 服务内部异常统一转成可读错误
-                    raise XGimiBleError(f"调用蓝牙网关失败：{err}") from err
-                self._active = "ble"
-                self.last_transport = "ble"
-                self.last_key = code
-                self.error = None
-                self._handle_child_change()
-                return
-            if self.ble.control_supported is False:
-                raise XGimiBleError(
-                    "这台投影仪不支持蓝牙按键（BLE 只用于开机广播）；请把控制协议切到局域网 (TCP)"
-                )
-            await self.ble.async_send_key(code, keep_alive=keep_alive)
+            await self._async_send_ble_key(code, keep_alive=keep_alive)
             self._active = "ble"
             self.last_transport = "ble"
             self.last_key = code
@@ -335,7 +335,7 @@ class XGimiDevice:
             raise XGimiBleError("已选定局域网协议，但集成里没有配置投影仪 IP")
 
         try:
-            await self.ble.async_send_key(code, keep_alive=keep_alive)
+            await self._async_send_ble_key(code, keep_alive=keep_alive)
         except XGimiNotSupported:
             raise
         except XGimiBleError as err:
